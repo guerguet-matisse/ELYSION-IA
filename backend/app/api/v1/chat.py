@@ -6,7 +6,12 @@ from app.database.session import get_db
 from app.models import AuditLog, Conversation, Message, User
 from app.schemas.chat import ConversationOut, MessageIn, MessageOut
 from app.security.auth import current_user
+from app.core.config import Settings, get_settings
 from app.services.ai.base import AIError, ChatMessage, ChatProvider
+from app.services.ai.embeddings import Embedder, get_embedder
+from app.services.rag.budget import PromptTooLong, fit_prompt
+from app.services.rag.answer import NO_RESULT, SYSTEM_RAG, build_context, finalize, provider_filter
+from app.services.search.retrieval import hybrid_search
 from app.services.ai.registry import get_provider
 
 router = APIRouter(prefix="/conversations", tags=["chat"])
@@ -51,30 +56,51 @@ def delete(cid: str, db: Session = Depends(get_db), u: User = Depends(current_us
 
 @router.post("/{cid}/messages", response_model=MessageOut)
 def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(current_user),
-         ai: ChatProvider = Depends(get_provider)):
+         ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
+         s: Settings = Depends(get_settings)):
     c = _conv(db, u, cid)
     hist = db.scalars(select(Message).where(Message.conversation_id == cid).order_by(Message.created_at.desc(),
                       Message.id.desc()).limit(HISTORY)).all()[::-1]
-    msgs = [ChatMessage("system", SYSTEM)] + [ChatMessage(m.role, m.content) for m in hist] + \
-           [ChatMessage("user", body.content)]
-    try:
-        answer = ai.chat(msgs)
-    except AIError as e:
-        db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="chat.error", resource=cid, detail={"err": str(e)}))
-        db.commit()
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Moteur IA indisponible")
+    prev_t = hist[-1].created_at if hist else None
+    hits, docs, degraded, sources = [], {}, False, []
+    if body.use_documents:  # ACL appliquées dans hybrid_search, avant toute lecture de contenu
+        hits, degraded, docs = hybrid_search(db, u, body.content, emb, s.rag_top_k, s.rag_min_cosine)
+        hits = provider_filter(db, hits, docs, ai.is_external)
+    if body.use_documents and not hits:  # rien de pertinent et autorisé : le modèle n'est pas appelé
+        answer = NO_RESULT + (" (recherche sémantique indisponible)" if degraded else "")
+        provider = None
+    else:
+        system = SYSTEM_RAG if body.use_documents else SYSTEM
+        try:
+            hist, hits = fit_prompt(system, hist, body.content, hits, docs, s.llm_context_tokens, s.llm_reserve_tokens)
+        except PromptTooLong as e:
+            raise HTTPException(413,
+                                f"Message trop long pour le modèle (maximum environ {e.max_chars} caractères)")
+        last = body.content if not hits else build_context(hits, docs) + "\n\nQuestion : " + body.content
+        msgs = [ChatMessage("system", system)] + [ChatMessage(m.role, m.content) for m in hist] + \
+               [ChatMessage("user", last)]
+        provider = ai.name
+        try:
+            answer = ai.chat(msgs)
+        except AIError as e:
+            db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="chat.error", resource=cid,
+                            detail={"err": str(e)}))
+            db.commit()
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Moteur IA indisponible")
+        if hits:
+            answer, sources = finalize(answer, hits, docs)
     t0 = datetime.now(timezone.utc)
-    last = hist[-1].created_at if hist else None
-    if last is not None:
-        last = last.replace(tzinfo=timezone.utc) if last.tzinfo is None else last
-        t0 = max(t0, last + timedelta(milliseconds=1))  # ordre strict, indépendant de la résolution d'horloge
+    if prev_t is not None:
+        prev_t = prev_t.replace(tzinfo=timezone.utc) if prev_t.tzinfo is None else prev_t
+        t0 = max(t0, prev_t + timedelta(milliseconds=1))  # ordre strict, indépendant de la résolution d'horloge
     um = Message(tenant_id=u.tenant_id, conversation_id=cid, role="user", content=body.content, created_at=t0)
     am = Message(tenant_id=u.tenant_id, conversation_id=cid, role="assistant", content=answer or "(réponse vide)",
-                 created_at=t0 + timedelta(milliseconds=1))
+                 sources=sources, created_at=t0 + timedelta(milliseconds=1))
     db.add_all([um, am])
     if c.title == "Nouvelle conversation":
         c.title = body.content[:60]
     db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="chat.message", resource=cid,
-                    detail={"provider": ai.name, "external": ai.is_external}))
+                    detail={"provider": provider, "external": ai.is_external if provider else False,
+                            "docs_sent": sorted({h.document_id for h in hits}), "degraded": degraded}))
     db.commit()
     return am

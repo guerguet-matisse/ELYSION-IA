@@ -1,5 +1,5 @@
 # ELYSION
-Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 3 — documents** (indexation de dossiers).
+Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 4 — RAG** + intégration **Ollama / Qwen3** (`qwen3-4b-elysion`).
 
 ## Lancer (dev, sans Docker)
 ```bash
@@ -27,7 +27,21 @@ Admin : `POST /data-sources` `{"name","root","acl":["role:admin"]}` → `POST /d
 Utilisateurs : `GET /documents`, `GET /documents/{id}` (filtrés par ACL : `user:<id>`, `role:<nom>`, `tenant:*` ; ACL vide = refus ; pas de contournement admin).
 Formats : TXT, CSV, PDF (texte), DOCX, XLSX, PPTX. Ré-indexation incrémentale (hash), suppression des documents disparus, ACL resynchronisées à chaque passage ; source injoignable = index conservé.
 
+## Recherche et réponses sourcées (Sprint 4)
+`ollama pull bge-m3` (embeddings 1024 dim, requis pour la recherche sémantique). Après indexation : `GET /search?q=...` (hybride : vecteurs + plein texte, fusion RRF, ACL appliquées avant lecture). `POST /conversations/{id}/messages` répond **à partir des documents autorisés** avec citations `[n]` dans `sources` ; aucun document pertinent = pas d'appel au modèle. `"use_documents": false` pour un chat simple. Sans embeddings : mode dégradé (lexical seul, `degraded: true`).
+Fournisseur externe : n'envoie que les documents des sources créées avec `allow_external: true`.
+
+## Ollama / Qwen3 (Windows, PowerShell, dans backend/)
+```powershell
+$env:ELYSION_SECRET_KEY = python -c "import secrets;print(secrets.token_urlsafe(48))"
+$env:PYTHONPATH = "."
+$env:ELYSION_OLLAMA_CHAT_MODEL = "qwen3-4b-elysion"   # défaut ; $env:ELYSION_LLM_CONTEXT_TOKENS = "4096" (défaut)
+python -m scripts.smoke_ollama      # vérifie statut, chat (sans <think>), embeddings
+```
+Backend : raisonnement Qwen3 retiré (`<think>…</think>`, `message.thinking` ignoré, `think:false` envoyé ; repli automatique si Ollama/modèle ne le gère pas), budget de contexte (système > question > sources > historique récent, estimation prudente 3 car./token), `keep_alive` 30 min, `GET /admin/ai/status` (admin).
+
 ## Limites connues
+- Sprint 4 : intégration Qwen3 testée avec transport simulé uniquement ; le test réel est `scripts.smoke_ollama` chez vous. Chemin PostgreSQL (pgvector + plein texte) vérifié par compilation SQL, jamais exécuté. Pas de streaming ni de reranker. Changer de modèle d'embeddings impose de ré-indexer (supprimer/recréer la source). Le filtrage ACL se fait en Python avant la requête (OK jusqu'à quelques dizaines de milliers de documents).
 - Sprint 3 : pas d'OCR ni de Docling (PDF scannés → erreur « OCR non disponible »), pas d'embeddings (Sprint 4), indexation synchrone (pas de Redis/file de tâches), ACL du dossier = valeur configurée à la création (pas encore lue depuis NTFS/SMB), filtrage ACL fait en Python (à passer en SQL au Sprint 4), SMB/NAS non implémentés (monter le partage comme dossier).
 - Sprint 2 : pas de streaming ni de RAG (l'IA répond sans accès aux documents) ; testé avec faux fournisseur et transport HTTP simulé, pas avec un vrai Ollama (absent ici).
 - Docker/PostgreSQL non testés (indisponibles dans l'environnement de dev) ; tests et migration validés sur SQLite.

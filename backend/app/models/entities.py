@@ -6,7 +6,7 @@ from pgvector.sqlalchemy import Vector
 from app.database.session import Base
 
 EMB_DIM = 1024
-Embedding = Vector(EMB_DIM).with_variant(JSON(), "sqlite")
+Embedding = Vector(EMB_DIM).with_variant(JSON(none_as_null=True), "sqlite")
 
 
 def _id() -> str:

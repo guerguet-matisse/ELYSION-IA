@@ -10,6 +10,7 @@ class ConversationOut(BaseModel):
 
 class MessageIn(BaseModel):
     content: str = Field(min_length=1, max_length=8000)
+    use_documents: bool = True
 
 
 class MessageOut(BaseModel):

@@ -1,5 +1,6 @@
 import httpx
 from app.services.ai.base import AIError, ChatMessage
+from app.services.ai.sanitize import strip_reasoning
 
 
 class OpenAICompatProvider:
@@ -17,6 +18,9 @@ class OpenAICompatProvider:
             r = self._c.post("/chat/completions", json={"model": self.model,
                              "messages": [{"role": m.role, "content": m.content} for m in messages]})
             r.raise_for_status()
-            return r.json()["choices"][0]["message"]["content"].strip()
+            out = strip_reasoning(r.json()["choices"][0]["message"]["content"])
         except (httpx.HTTPError, KeyError, IndexError, ValueError) as e:
             raise AIError(f"Fournisseur IA indisponible ou réponse invalide: {type(e).__name__}") from e
+        if not out:
+            raise AIError("Réponse vide")
+        return out

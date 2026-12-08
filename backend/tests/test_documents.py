@@ -6,6 +6,8 @@ from app.cli import create_tenant
 from app.core.config import Settings, get_settings
 from app.models import Document, DocumentChunk, Permission, Role, User
 from app.security.auth import hash_password
+from app.services.ai.embeddings import get_embedder
+from fakes import FakeEmbedder
 from app.services.documents.chunk import chunk_text
 from app.services.documents.extract import ExtractionError, extract_text
 
@@ -44,6 +46,7 @@ def files(tmp_path):
 @pytest.fixture
 def env(client, db, files, tmp_path):
     client.app.dependency_overrides[get_settings] = lambda: Settings(secret_key=KEY, fs_allowed_roots=[str(tmp_path)])
+    client.app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
     create_tenant(db, "Acme", "a@acme.fr", "S3cret!pass")
     return client
 
@@ -90,7 +93,9 @@ def test_index_flow(env, db, files):
     sid = mk_source(env, h, files).json()["id"]
     j = env.post(f"/api/v1/data-sources/{sid}/index", headers=h).json()
     assert j["status"] == "done"
-    assert j["stats"] == {"scanned": 7, "indexed": 6, "unchanged": 0, "errors": 1, "deleted": 0}
+    assert {k: j["stats"][k] for k in ("scanned", "indexed", "unchanged", "errors", "deleted")} == \
+        {"scanned": 7, "indexed": 6, "unchanged": 0, "errors": 1, "deleted": 0}
+    assert j["stats"]["embedded"] == 6 and j["stats"]["embed_pending"] == 0
     docs = env.get("/api/v1/documents", headers=h).json()
     assert {d["path"]: d["index_state"] for d in docs}["casse.pdf"] == "error"
     assert "image.png" not in {d["path"] for d in docs}

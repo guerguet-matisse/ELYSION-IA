@@ -62,9 +62,9 @@ def test_chat_flow(client, db):
     ai = Fake(); client.app.dependency_overrides[get_provider] = lambda: ai
     h = auth(client, db)
     cid = client.post("/api/v1/conversations", headers=h).json()["id"]
-    r = client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"content": "Salut"})
+    r = client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"use_documents": False, "content": "Salut"})
     assert r.status_code == 200 and r.json()["content"] == "Bonjour !"
-    client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"content": "Encore"})
+    client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"use_documents": False, "content": "Encore"})
     assert [m.role for m in ai.seen[1]] == ["system", "user", "assistant", "user"]
     msgs = client.get(f"/api/v1/conversations/{cid}/messages", headers=h).json()
     assert [m["role"] for m in msgs] == ["user", "assistant"] * 2
@@ -78,7 +78,7 @@ def test_chat_ai_down(client, db):
     client.app.dependency_overrides[get_provider] = lambda: Fake(fail=True)
     h = auth(client, db)
     cid = client.post("/api/v1/conversations", headers=h).json()["id"]
-    r = client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"content": "x"})
+    r = client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"use_documents": False, "content": "x"})
     assert r.status_code == 503
     assert client.get(f"/api/v1/conversations/{cid}/messages", headers=h).json() == []
 
@@ -88,7 +88,7 @@ def test_conversation_isolation(client, db):
     h1 = auth(client, db, "A", "u@a.fr"); h2 = auth(client, db, "B", "u@b.fr")
     cid = client.post("/api/v1/conversations", headers=h1).json()["id"]
     assert client.get(f"/api/v1/conversations/{cid}/messages", headers=h2).status_code == 404
-    assert client.post(f"/api/v1/conversations/{cid}/messages", headers=h2, json={"content": "x"}).status_code == 404
+    assert client.post(f"/api/v1/conversations/{cid}/messages", headers=h2, json={"use_documents": False, "content": "x"}).status_code == 404
     assert client.get("/api/v1/conversations", headers=h2).json() == []
 
 
@@ -97,7 +97,7 @@ def test_requires_auth_and_validation(client, db):
     client.app.dependency_overrides[get_provider] = lambda: Fake()
     h = auth(client, db)
     cid = client.post("/api/v1/conversations", headers=h).json()["id"]
-    assert client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"content": ""}).status_code == 422
+    assert client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"use_documents": False, "content": ""}).status_code == 422
 
 
 def test_order_with_frozen_clock(client, db, monkeypatch):
@@ -111,6 +111,6 @@ def test_order_with_frozen_clock(client, db, monkeypatch):
     h = auth(client, db)
     cid = client.post("/api/v1/conversations", headers=h).json()["id"]
     for t in ("a", "b", "c"):
-        client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"content": t})
+        client.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"use_documents": False, "content": t})
     msgs = client.get(f"/api/v1/conversations/{cid}/messages", headers=h).json()
     assert [m["role"] for m in msgs] == ["user", "assistant"] * 3

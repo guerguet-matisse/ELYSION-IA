@@ -7,6 +7,7 @@ class SourceIn(BaseModel):
     kind: str = "filesystem"
     root: str
     acl: list[str] = ["role:admin"]
+    allow_external: bool = False  # autorise l'envoi des extraits à un fournisseur IA externe
 
 
 class SourceOut(BaseModel):

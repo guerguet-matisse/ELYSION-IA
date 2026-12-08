@@ -1,13 +1,6 @@
 .venv/
-venv/
 __pycache__/
-*.py[cod]
 .env
-.env.*
-!.env.example
-*.db
-*.sqlite3
+*.pyc
 node_modules/
 .pytest_cache/
-.vscode/
-.idea/

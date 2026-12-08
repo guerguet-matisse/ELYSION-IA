@@ -6,7 +6,8 @@ from app.services.ai.openai_compat import OpenAICompatProvider
 
 def build_provider(s: Settings) -> ChatProvider:
     if s.ai_provider == "ollama":
-        return OllamaProvider(s.ollama_url, s.ollama_chat_model, s.ollama_timeout)
+        return OllamaProvider(s.ollama_url, s.ollama_chat_model, s.ollama_timeout, num_ctx=s.llm_context_tokens,
+                              num_predict=s.llm_reserve_tokens, keep_alive=s.ollama_keep_alive, think=s.ollama_think)
     if s.ai_provider == "openai_compat":
         if not s.allow_external_ai:
             raise AIError("Fournisseur externe désactivé (ELYSION_ALLOW_EXTERNAL_AI=false)")

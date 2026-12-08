@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from app.connectors.filesystem.scanner import SourceUnavailable, scan
 from app.models import DataSource, Document, DocumentChunk, IndexingJob
 from app.services.documents.chunk import chunk_text
+from app.services.ai.base import AIError
+from app.services.ai.embeddings import Embedder
 from app.services.documents.extract import ExtractionError, extract_text
 
 MIME = {".txt": "text/plain", ".csv": "text/csv", ".pdf": "application/pdf",
@@ -18,7 +20,28 @@ def _now():
     return datetime.now(timezone.utc)
 
 
-def index_source(db: Session, src: DataSource, max_bytes: int) -> IndexingJob:
+def embed_pending(db: Session, src: DataSource, embedder: Embedder, batch: int = 16):
+    """Calcule les embeddings manquants de la source. → (faits, restants, erreur|None)."""
+    q = (select(DocumentChunk).join(Document, Document.id == DocumentChunk.document_id)
+         .where(Document.data_source_id == src.id, DocumentChunk.embedding.is_(None))
+         .order_by(DocumentChunk.document_id, DocumentChunk.position))
+    chunks = db.scalars(q).all()
+    done = 0
+    try:
+        for i in range(0, len(chunks), batch):
+            part = chunks[i:i + batch]
+            for c, v in zip(part, embedder.embed([c.content for c in part])):
+                c.embedding = v
+            db.commit()
+            done += len(part)
+    except AIError as e:
+        db.rollback()
+        return done, len(chunks) - done, str(e)
+    return done, 0, None
+
+
+def index_source(db: Session, src: DataSource, max_bytes: int, embedder: Embedder | None = None,
+                 batch: int = 16) -> IndexingJob:
     job = IndexingJob(tenant_id=src.tenant_id, data_source_id=src.id, status="running", started_at=_now())
     db.add(job); db.commit()
     stats = {"scanned": 0, "indexed": 0, "unchanged": 0, "errors": 0, "deleted": 0}
@@ -65,6 +88,13 @@ def index_source(db: Session, src: DataSource, max_bytes: int) -> IndexingJob:
         db.rollback()
         job = db.get(IndexingJob, job.id)
         job.status, job.error = "failed", str(e)
+    if job.status == "done" and embedder is not None:
+        db.commit()
+        done, left, err = embed_pending(db, src, embedder, batch)
+        stats.update(embedded=done, embed_pending=left)
+        job = db.get(IndexingJob, job.id)
+        if err:
+            job.error = f"Embeddings incomplets : {err}"
     job.stats, job.finished_at = stats if job.status == "done" else {}, _now()
     db.commit()
     return job
