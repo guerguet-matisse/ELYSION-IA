@@ -18,3 +18,4 @@ class UserOut(BaseModel):
     full_name: str
     tenant_id: str
     roles: list[str]
+    permissions: list[str] = []

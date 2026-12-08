@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models import AuditLog, Tenant, User
 from app.schemas.auth import LoginIn, TokenOut, UserOut
+from app.security.acl import user_permissions
 from app.security.auth import create_token, current_user, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -25,5 +26,6 @@ def login(body: LoginIn, req: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/me", response_model=UserOut)
-def me(u: User = Depends(current_user)):
-    return UserOut(id=u.id, email=u.email, full_name=u.full_name, tenant_id=u.tenant_id, roles=[r.name for r in u.roles])
+def me(u: User = Depends(current_user), db: Session = Depends(get_db)):
+    return UserOut(id=u.id, email=u.email, full_name=u.full_name, tenant_id=u.tenant_id, roles=[r.name for r in u.roles],
+                   permissions=sorted(user_permissions(db, u)))

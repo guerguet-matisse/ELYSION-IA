@@ -37,3 +37,8 @@ class DocumentOut(BaseModel):
     index_state: str
     meta: dict
     source_modified_at: datetime | None
+
+
+class ChunkOut(BaseModel):
+    position: int
+    content: str

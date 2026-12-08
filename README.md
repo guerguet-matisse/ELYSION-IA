@@ -1,5 +1,5 @@
 # ELYSION
-Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 4 — RAG** + intégration **Ollama / Qwen3** (`qwen3-4b-elysion`).
+Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 5 — frontend** (sur Sprint 4 RAG + Ollama/Qwen3 `qwen3-4b-elysion`).
 
 ## Lancer (dev, sans Docker)
 ```bash
@@ -40,7 +40,18 @@ python -m scripts.smoke_ollama      # vérifie statut, chat (sans <think>), embe
 ```
 Backend : raisonnement Qwen3 retiré (`<think>…</think>`, `message.thinking` ignoré, `think:false` envoyé ; repli automatique si Ollama/modèle ne le gère pas), budget de contexte (système > question > sources > historique récent, estimation prudente 3 car./token), `keep_alive` 30 min, `GET /admin/ai/status` (admin).
 
+## Interface (Sprint 5) — 2 terminaux
+```powershell
+# 1) API (backend/, venv activé, variables ELYSION_* définies)
+uvicorn app.main:app_factory --factory --port 8000
+# 2) UI (frontend/)   Node 20+
+npm install ; npm run dev        # http://localhost:5173 (proxy /api → :8000)
+npm test ; npm run build         # 12 tests Vitest ; build de production dans dist/
+```
+Écrans : connexion, assistant (historique, sources cliquables, visionneuse de document), recherche, documents, administration (état Ollama, sources, indexation, journaux d'indexation), paramètres (thème clair/sombre). Le jeton est gardé en `sessionStorage` (30 min, pas encore de refresh).
+
 ## Limites connues
+- Sprint 5 : UI testée avec un faux backend (Vitest/jsdom) et le proxy contre l'API réelle, jamais dans un vrai navigateur. Pas de tableau de bord ni de gestion des utilisateurs/rôles (Sprint 6), pas de rendu Markdown ni de streaming, pas de téléchargement du fichier original (seulement le texte indexé), composants maison Tailwind (pas de bibliothèque UI), pas d'i18n ni de test tablette réel.
 - Sprint 4 : intégration Qwen3 testée avec transport simulé uniquement ; le test réel est `scripts.smoke_ollama` chez vous. Chemin PostgreSQL (pgvector + plein texte) vérifié par compilation SQL, jamais exécuté. Pas de streaming ni de reranker. Changer de modèle d'embeddings impose de ré-indexer (supprimer/recréer la source). Le filtrage ACL se fait en Python avant la requête (OK jusqu'à quelques dizaines de milliers de documents).
 - Sprint 3 : pas d'OCR ni de Docling (PDF scannés → erreur « OCR non disponible »), pas d'embeddings (Sprint 4), indexation synchrone (pas de Redis/file de tâches), ACL du dossier = valeur configurée à la création (pas encore lue depuis NTFS/SMB), filtrage ACL fait en Python (à passer en SQL au Sprint 4), SMB/NAS non implémentés (monter le partage comme dossier).
 - Sprint 2 : pas de streaming ni de RAG (l'IA répond sans accès aux documents) ; testé avec faux fournisseur et transport HTTP simulé, pas avec un vrai Ollama (absent ici).

@@ -179,3 +179,19 @@ def test_extractors_release_file_handles(files, name):
     extract_text(files / name)
     held = [os.readlink(f"/proc/self/fd/{fd}") for fd in os.listdir("/proc/self/fd") if os.path.exists(f"/proc/self/fd/{fd}")]
     assert str(files / name) not in held
+
+
+def test_me_permissions_and_chunks_acl_audit(env, db, files):
+    from app.models import AuditLog
+    h = tok(env, "Acme", "a@acme.fr")
+    assert "admin:*" in env.get("/api/v1/auth/me", headers=h).json()["permissions"]
+    sid = mk_source(env, h, files).json()["id"]
+    env.post(f"/api/v1/data-sources/{sid}/index", headers=h)
+    d = next(x for x in env.get("/api/v1/documents", headers=h).json() if x["path"] == "note.txt")
+    ch = env.get(f"/api/v1/documents/{d['id']}/chunks", headers=h).json()
+    assert ch[0]["position"] == 0 and "Dupont" in ch[0]["content"]
+    assert db.query(AuditLog).filter_by(action="document.read").count() == 1
+    add_user(db, "Acme", "e@acme.fr", "employe", ["docs:read"])
+    he = tok(env, "Acme", "e@acme.fr")
+    assert env.get(f"/api/v1/documents/{d['id']}/chunks", headers=he).status_code == 404
+    assert env.get("/api/v1/auth/me", headers=he).json()["permissions"] == ["docs:read"]
