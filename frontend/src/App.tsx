@@ -8,6 +8,7 @@ import { Chat } from './pages/Chat'
 import { Documents } from './pages/Documents'
 import { Login } from './pages/Login'
 import { Search } from './pages/Search'
+import { Security } from './pages/Security'
 import { Settings } from './pages/Settings'
 
 function RequireAuth() {
@@ -30,6 +31,7 @@ export default function App() {
           <Route index element={<Chat />} />
           <Route path="search" element={<Search />} />
           <Route path="documents" element={<Documents />} />
+          <Route path="security" element={<Security />} />
           <Route path="settings" element={<Settings />} />
           <Route element={<RequireAdmin />}><Route path="admin" element={<Admin />} /></Route>
         </Route>

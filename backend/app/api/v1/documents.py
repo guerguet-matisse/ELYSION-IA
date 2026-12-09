@@ -6,7 +6,7 @@ from app.models import AuditLog, Document, DocumentChunk, User
 from app.schemas.sources import ChunkOut, DocumentOut
 from app.security.acl import acl_allows
 from app.services.search.access import visible_documents
-from app.security.auth import current_user
+from app.security.acl import require_perm
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 
 
 @router.get("", response_model=list[DocumentOut])
-def list_docs(db: Session = Depends(get_db), u: User = Depends(current_user)):
+def list_docs(db: Session = Depends(get_db), u: User = Depends(require_perm("docs:read"))):
     return visible_documents(db, u)
 
 
@@ -26,12 +26,12 @@ def _doc(db: Session, u: User, did: str) -> Document:
 
 
 @router.get("/{did}", response_model=DocumentOut)
-def get_doc(did: str, db: Session = Depends(get_db), u: User = Depends(current_user)):
+def get_doc(did: str, db: Session = Depends(get_db), u: User = Depends(require_perm("docs:read"))):
     return _doc(db, u, did)
 
 
 @router.get("/{did}/chunks", response_model=list[ChunkOut])
-def chunks(did: str, db: Session = Depends(get_db), u: User = Depends(current_user)):
+def chunks(did: str, db: Session = Depends(get_db), u: User = Depends(require_perm("docs:read"))):
     d = _doc(db, u, did)
     db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="document.read", resource=d.id, detail={"path": d.path}))
     db.commit()

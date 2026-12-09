@@ -4,7 +4,7 @@ from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.models import AuditLog, User
 from app.schemas.search import SearchHit, SearchOut
-from app.security.auth import current_user
+from app.security.acl import require_perm
 from app.services.ai.embeddings import Embedder, get_embedder
 from app.services.search.retrieval import hybrid_search
 
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/search", tags=["search"])
 
 @router.get("", response_model=SearchOut)
 def search(q: str = Query(min_length=2, max_length=500), limit: int = Query(10, ge=1, le=30),
-           db: Session = Depends(get_db), u: User = Depends(current_user), s: Settings = Depends(get_settings),
+           db: Session = Depends(get_db), u: User = Depends(require_perm("docs:read")), s: Settings = Depends(get_settings),
            emb: Embedder | None = Depends(get_embedder)):
     hits, degraded, docs = hybrid_search(db, u, q, emb, limit, s.rag_min_cosine)
     db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="search", resource=q[:200],

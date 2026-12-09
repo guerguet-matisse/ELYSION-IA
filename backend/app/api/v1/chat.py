@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models import AuditLog, Conversation, Message, User
 from app.schemas.chat import ConversationOut, MessageIn, MessageOut
-from app.security.auth import current_user
+from app.security.acl import require_perm
+from app.security.ratelimit import enforce
 from app.core.config import Settings, get_settings
 from app.services.ai.base import AIError, ChatMessage, ChatProvider
 from app.services.ai.embeddings import Embedder, get_embedder
@@ -30,34 +31,35 @@ def _conv(db: Session, u: User, cid: str) -> Conversation:
 
 
 @router.post("", response_model=ConversationOut, status_code=201)
-def create(db: Session = Depends(get_db), u: User = Depends(current_user)):
+def create(db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
     c = Conversation(tenant_id=u.tenant_id, user_id=u.id)
     db.add(c); db.commit()
     return c
 
 
 @router.get("", response_model=list[ConversationOut])
-def list_(db: Session = Depends(get_db), u: User = Depends(current_user)):
+def list_(db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
     q = select(Conversation).where(Conversation.tenant_id == u.tenant_id, Conversation.user_id == u.id)
     return db.scalars(q.order_by(Conversation.created_at.desc())).all()
 
 
 @router.get("/{cid}/messages", response_model=list[MessageOut])
-def messages(cid: str, db: Session = Depends(get_db), u: User = Depends(current_user)):
+def messages(cid: str, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
     _conv(db, u, cid)
     return db.scalars(select(Message).where(Message.conversation_id == cid, Message.tenant_id == u.tenant_id)
                       .order_by(Message.created_at, Message.id)).all()
 
 
 @router.delete("/{cid}", status_code=204)
-def delete(cid: str, db: Session = Depends(get_db), u: User = Depends(current_user)):
+def delete(cid: str, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
     db.delete(_conv(db, u, cid)); db.commit()
 
 
 @router.post("/{cid}/messages", response_model=MessageOut)
-def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(current_user),
+def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
          ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
          s: Settings = Depends(get_settings)):
+    enforce(f"chat:{u.id}", s.chat_rate_per_min)  # le LLM local est la ressource rare
     c = _conv(db, u, cid)
     hist = db.scalars(select(Message).where(Message.conversation_id == cid).order_by(Message.created_at.desc(),
                       Message.id.desc()).limit(HISTORY)).all()[::-1]

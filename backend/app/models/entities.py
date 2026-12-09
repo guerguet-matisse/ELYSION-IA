@@ -53,6 +53,8 @@ class User(TenantMixin, Base):
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # null si LDAP/AD
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)  # SID AD / Entra ID
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     roles: Mapped[list["Role"]] = relationship(secondary="user_roles", lazy="selectin")
 
 
@@ -162,3 +164,17 @@ class ModelConfig(TenantMixin, Base):
     is_external: Mapped[bool] = mapped_column(Boolean, default=False)
     params: Mapped[dict] = mapped_column(JSON, default=dict)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AuthSession(TenantMixin, Base):
+    """Session d'authentification : le jeton de rafraîchissement n'est jamais stocké, seulement son hash."""
+    __tablename__ = "sessions"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    refresh_hash: Mapped[str] = mapped_column(String(64), index=True)
+    prev_refresh_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(200), nullable=True)

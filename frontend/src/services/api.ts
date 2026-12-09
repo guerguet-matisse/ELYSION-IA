@@ -1,7 +1,7 @@
-import type { AiStatus, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
+import type { AdminUser, AiStatus, AuditEntry, RoleItem, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
 
 const BASE = '/api/v1'
-const KEY = 'elysion_token'
+const CSRF = { 'X-Requested-With': 'elysion' }
 
 export class ApiError extends Error {
   status: number
@@ -10,8 +10,23 @@ export class ApiError extends Error {
 
 let onUnauthorized: () => void = () => {}
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn }
-export const getToken = () => sessionStorage.getItem(KEY)  // sessionStorage : le jeton disparaît à la fermeture de l'onglet
-export const setToken = (t: string | null) => (t ? sessionStorage.setItem(KEY, t) : sessionStorage.removeItem(KEY))
+// Jeton d'accès (15 min) gardé en mémoire uniquement : jamais dans le stockage du navigateur.
+// Le jeton de rafraîchissement vit dans un cookie httpOnly inaccessible au JavaScript.
+let token: string | null = null
+export const getToken = () => token
+export const setToken = (t: string | null) => { token = t }
+
+let refreshing: Promise<string | null> | null = null
+async function doRefresh(): Promise<string | null> {
+  try {
+    const res = await fetch(BASE + '/auth/refresh', { method: 'POST', headers: CSRF })
+    if (!res.ok) return null
+    token = ((await res.json()) as { access_token: string }).access_token
+    return token
+  } catch { return null }
+}
+/** Un seul rafraîchissement à la fois, même si plusieurs requêtes expirent ensemble. */
+export const refreshSession = () => (refreshing ??= doRefresh().finally(() => { refreshing = null }))
 
 function detail(body: unknown, fallback: string): string {
   const d = (body as { detail?: unknown } | null)?.detail
@@ -20,7 +35,7 @@ function detail(body: unknown, fallback: string): string {
   return fallback
 }
 
-async function request<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, auth = true, retried = false): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = getToken()
@@ -34,13 +49,32 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
   if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => null)
   if (!res.ok) {
-    if (res.status === 401 && auth) { setToken(null); onUnauthorized() }
+    if (res.status === 401 && auth) {
+      if (!retried && (await refreshSession())) return request<T>(method, path, body, auth, true)
+      setToken(null); onUnauthorized()
+    }
     throw new ApiError(res.status, detail(data, `Erreur ${res.status}`))
   }
   return data as T
 }
 
 export const api = {
+  logout: async () => { await fetch(BASE + '/auth/logout', { method: 'POST', headers: CSRF }).catch(() => {}); token = null },
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>('POST', '/auth/change-password', { current_password, new_password }),
+  users: () => request<AdminUser[]>('GET', '/admin/users'),
+  createUser: (b: { email: string; full_name: string; password: string; roles: string[] }) => request<AdminUser>('POST', '/admin/users', b),
+  patchUser: (id: string, b: { is_active?: boolean; roles?: string[]; unlock?: boolean }) => request<AdminUser>('PATCH', `/admin/users/${id}`, b),
+  resetPassword: (id: string, password: string) => request<void>('POST', `/admin/users/${id}/reset-password`, { password }),
+  roles: () => request<RoleItem[]>('GET', '/admin/roles'),
+  createRole: (name: string, permissions: string[]) => request<RoleItem>('POST', '/admin/roles', { name, permissions }),
+  updateRole: (id: string, permissions: string[]) => request<RoleItem>('PUT', `/admin/roles/${id}`, { permissions }),
+  deleteRole: (id: string) => request<void>('DELETE', `/admin/roles/${id}`),
+  permissionsCatalog: () => request<string[]>('GET', '/admin/permissions'),
+  audit: (p: { action?: string; limit?: number; offset?: number }) => {
+    const q = new URLSearchParams(); if (p.action) q.set('action', p.action); q.set('limit', String(p.limit ?? 50)); q.set('offset', String(p.offset ?? 0))
+    return request<AuditEntry[]>('GET', `/admin/audit?${q}`)
+  },
   login: (tenant: string, email: string, password: string) =>
     request<{ access_token: string }>('POST', '/auth/login', { tenant, email, password }, false),
   me: () => request<User>('GET', '/auth/me'),

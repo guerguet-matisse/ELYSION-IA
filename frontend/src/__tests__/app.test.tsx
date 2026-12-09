@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { ME, mockBackend, renderApp } from './helpers'
-import { setToken } from '../services/api'
+import { getToken, setToken } from '../services/api'
 
 describe('connexion', () => {
   it('redirige vers /login sans jeton, connecte, puis affiche l’assistant', async () => {
@@ -17,8 +17,10 @@ describe('connexion', () => {
     await userEvent.type(screen.getByLabelText(/Mot de passe/), 'S3cret!pass')
     await userEvent.click(screen.getByRole('button', { name: 'Se connecter' }))
     expect(await screen.findByText('Nouvelle conversation', { exact: false })).toBeInTheDocument()
-    expect(calls[0].body).toEqual({ tenant: 'Acme', email: 'a@acme.fr', password: 'S3cret!pass' })
-    expect(sessionStorage.getItem('elysion_token')).toBe('tok')
+    expect(calls.find((c) => c.url.endsWith('/auth/login'))!.body).toEqual({ tenant: 'Acme', email: 'a@acme.fr', password: 'S3cret!pass' })
+    expect(getToken()).toBe('tok')  // en mémoire, jamais dans le stockage du navigateur
+    expect(sessionStorage.length).toBe(0)
+    expect(Object.keys(localStorage).filter((k) => /token/i.test(k))).toEqual([])
   })
 
   it('affiche l’erreur serveur en cas d’identifiants invalides', async () => {

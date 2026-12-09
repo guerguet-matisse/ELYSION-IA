@@ -9,6 +9,12 @@ from app.database import session as dbs
 from app.database.session import Base, get_db
 from app.main import create_app
 import app.models  # noqa
+from app.security.ratelimit import limiter
+
+
+@pytest.fixture(autouse=True)
+def _reset_limiter():
+    limiter.reset()
 
 
 @pytest.fixture

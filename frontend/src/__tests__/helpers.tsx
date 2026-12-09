@@ -11,6 +11,7 @@ export interface Call { method: string; url: string; body: any; auth: string | n
 /** Simule le backend : routes "METHODE /chemin" → réponse. */
 export function mockBackend(routes: Record<string, Handler>) {
   const calls: Call[] = []
+  routes = { 'POST /auth/refresh': () => ({ status: 401, json: { detail: 'Session expirée' } }), ...routes }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET'
     const body = init.body ? JSON.parse(init.body as string) : undefined

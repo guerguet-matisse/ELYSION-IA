@@ -13,3 +13,6 @@ export interface AiStatus {
   context_tokens: number; reserve_tokens: number
   ollama: { reachable: boolean; error?: string; models?: string[]; chat_model?: string; chat_model_available?: boolean; embed_model?: string; embed_model_available?: boolean }
 }
+export interface AdminUser { id: string; email: string; full_name: string; is_active: boolean; roles: string[]; auth: 'local' | 'ldap'; locked: boolean; created_at: string }
+export interface RoleItem { id: string; name: string; permissions: string[]; user_count: number; system: boolean }
+export interface AuditEntry { id: string; created_at: string; user_id: string | null; user_email: string | null; action: string; resource: string; ip: string | null; detail: Record<string, unknown> }

@@ -127,7 +127,7 @@ def test_search_degraded_without_embeddings(env):
 
 def test_search_and_chat_respect_acl(env, db):
     h = tok(env); sid, _ = index(env, h, acl=["role:compta"])
-    add_user(db, "c@acme.fr", "compta"); add_user(db, "e@acme.fr", "employe", ["chat:use"])
+    add_user(db, "c@acme.fr", "compta", ["chat:use", "docs:read"]); add_user(db, "e@acme.fr", "employe", ["chat:use", "docs:read"])
     hc, he = tok(env, "c@acme.fr"), tok(env, "e@acme.fr")
     assert env.get("/api/v1/search", headers=hc, params={"q": "contrat Dupont"}).json()["hits"]
     assert env.get("/api/v1/search", headers=he, params={"q": "contrat Dupont"}).json()["hits"] == []

@@ -136,7 +136,7 @@ def test_acl_enforced(env, db, files):
     h = tok(env, "Acme", "a@acme.fr")
     sid = mk_source(env, h, files, acl=["role:compta"]).json()["id"]
     env.post(f"/api/v1/data-sources/{sid}/index", headers=h)
-    add_user(db, "Acme", "c@acme.fr", "compta"); add_user(db, "Acme", "e@acme.fr", "employe", ["docs:read"])
+    add_user(db, "Acme", "c@acme.fr", "compta", ["docs:read"]); add_user(db, "Acme", "e@acme.fr", "employe", ["docs:read"])
     hc, he = tok(env, "Acme", "c@acme.fr"), tok(env, "Acme", "e@acme.fr")
     assert len(env.get("/api/v1/documents", headers=hc).json()) == 7
     assert env.get("/api/v1/documents", headers=he).json() == []

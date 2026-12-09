@@ -9,7 +9,25 @@ class Settings(BaseSettings):
     env: str = "dev"
     database_url: str = "postgresql+psycopg://elysion:elysion@localhost:5432/elysion"
     secret_key: SecretStr = SecretStr("")
-    access_token_minutes: int = 30
+    access_token_minutes: int = 15
+    refresh_days: int = 7  # inactivité maximale d'une session
+    session_max_days: int = 30  # durée absolue d'une session
+    cookie_secure: bool = False  # obligatoire en prod (HTTPS)
+    trust_proxy: bool = False  # lire X-Forwarded-For (derrière Nginx)
+    max_failed_logins: int = 5
+    lockout_minutes: int = 15
+    login_rate_per_min: int = 10
+    api_rate_per_min: int = 240
+    chat_rate_per_min: int = 20
+    password_min_length: int = 10
+    ldap_url: str = ""  # ldaps://dc.corp.local ; vide = LDAP désactivé
+    ldap_tenant: str = ""  # nom du tenant concerné par l'annuaire
+    ldap_bind_template: str = "{username}"  # AD : {username}@corp.local ; OpenLDAP : uid={username},ou=people,dc=corp,dc=local
+    ldap_base_dn: str = ""
+    ldap_user_filter: str = "(|(userPrincipalName={username})(mail={username}))"
+    ldap_role_map: dict[str, str] = {}  # {"CN=Compta,OU=Groupes,DC=corp,DC=local": "compta"}
+    ldap_starttls: bool = False
+    ldap_allow_insecure: bool = False  # dev uniquement
     deployment_mode: str = "onprem"  # onprem | hybrid
     allow_external_ai: bool = False
     ollama_url: str = "http://localhost:11434"
@@ -42,4 +60,6 @@ def get_settings() -> Settings:
         raise RuntimeError("ELYSION_SECRET_KEY manquant")
     if len(s.secret_key.get_secret_value()) < 32:
         raise RuntimeError("ELYSION_SECRET_KEY trop court (>=32)")
+    if s.env == "prod" and not s.cookie_secure:
+        raise RuntimeError("ELYSION_COOKIE_SECURE doit être true en production")
     return s
