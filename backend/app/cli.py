@@ -18,8 +18,27 @@ def create_tenant(db, name: str, email: str, password: str) -> User:
     return u
 
 
+def rotate_secrets(db, vault) -> int:
+    """Rechiffre tous les secrets avec la clé la plus récente du coffre."""
+    from sqlalchemy import select
+    from app.models import DataSource
+    n = 0
+    for src in db.scalars(select(DataSource).where(DataSource.secret_ref.is_not(None))):
+        src.secret_ref = vault.rotate(src.secret_ref); n += 1
+    db.commit()
+    return n
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 5 or sys.argv[1] != "create-tenant":
-        sys.exit(__doc__)
-    db = next(get_db())
-    print("OK", create_tenant(db, *sys.argv[2:]).id)
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "gen-vault-key":
+        from app.security.vault import new_key
+        print(new_key())
+    elif cmd == "rotate-secrets":  # après avoir placé la NOUVELLE clé en premier dans ELYSION_VAULT_KEYS
+        from app.core.config import get_settings
+        from app.security.vault import Vault
+        print("OK", rotate_secrets(next(get_db()), Vault([k.strip() for k in get_settings().vault_keys.split(",") if k.strip()])), "secret(s) rechiffré(s)")
+    elif cmd == "create-tenant" and len(sys.argv) == 5:
+        print("OK", create_tenant(next(get_db()), *sys.argv[2:]).id)
+    else:
+        sys.exit("Usage : create-tenant <nom> <email> <mdp> | gen-vault-key | rotate-secrets")

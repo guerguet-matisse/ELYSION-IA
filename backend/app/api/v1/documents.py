@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models import AuditLog, Document, DocumentChunk, User
 from app.schemas.sources import ChunkOut, DocumentOut
-from app.security.acl import acl_allows
-from app.services.search.access import visible_documents
+from app.security.acl import user_permissions
+from app.services.search.access import can_read, visible_documents
 from app.security.acl import require_perm
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -20,7 +20,7 @@ def list_docs(db: Session = Depends(get_db), u: User = Depends(require_perm("doc
 
 def _doc(db: Session, u: User, did: str) -> Document:
     d = db.scalar(select(Document).where(Document.id == did, Document.tenant_id == u.tenant_id))
-    if not d or not acl_allows(u, d.acl):
+    if not d or not can_read(u, d, user_permissions(db, u)):
         raise HTTPException(404, "Document introuvable")  # 404 : n'indique pas l'existence
     return d
 

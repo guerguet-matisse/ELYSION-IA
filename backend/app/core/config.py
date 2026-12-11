@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     api_rate_per_min: int = 240
     chat_rate_per_min: int = 20
     password_min_length: int = 10
+    vault_keys: str = ""  # clés Fernet séparées par des virgules ; la 1re chiffre, toutes déchiffrent (rotation)
+    graph_base_url: str = "https://graph.microsoft.com/v1.0"
+    graph_login_url: str = "https://login.microsoftonline.com"
+    mail_max_per_mailbox: int = 2000
     ldap_url: str = ""  # ldaps://dc.corp.local ; vide = LDAP désactivé
     ldap_tenant: str = ""  # nom du tenant concerné par l'annuaire
     ldap_bind_template: str = "{username}"  # AD : {username}@corp.local ; OpenLDAP : uid={username},ou=people,dc=corp,dc=local
