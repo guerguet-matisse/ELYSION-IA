@@ -1,4 +1,4 @@
-import type { AdminUser, AiStatus, AuditEntry, RoleItem, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
+import type { AdminUser, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
 
 const BASE = '/api/v1'
 const CSRF = { 'X-Requested-With': 'elysion' }
@@ -59,6 +59,15 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
 }
 
 export const api = {
+  emails: (p: Record<string, string | undefined>) => {
+    const q = new URLSearchParams(); Object.entries(p).forEach(([k, v]) => v && q.set(k, v)); q.set('limit', '50')
+    return request<EmailItem[]>('GET', `/emails?${q}`)
+  },
+  email: (id: string) => request<EmailDetail>('GET', `/emails/${id}`),
+  summarize: (id: string) => request<Summary>('POST', `/emails/${id}/summarize`),
+  createM365Source: (b: M365Form) => request<DataSource>('POST', '/data-sources/m365', b),
+  setSourceSecret: (id: string, client_secret: string) => request<void>('PUT', `/data-sources/${id}/secret`, { client_secret }),
+  deleteSource: (id: string) => request<void>('DELETE', `/data-sources/${id}`),
   logout: async () => { await fetch(BASE + '/auth/logout', { method: 'POST', headers: CSRF }).catch(() => {}); token = null },
   changePassword: (current_password: string, new_password: string) =>
     request<void>('POST', '/auth/change-password', { current_password, new_password }),

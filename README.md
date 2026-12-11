@@ -1,5 +1,5 @@
 # ELYSION
-Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 6 — sécurité** (sur frontend, RAG et Ollama/Qwen3 `qwen3-4b-elysion`).
+Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 7 — e-mails Microsoft 365** (sur sécurité, frontend, RAG et Ollama/Qwen3 `qwen3-4b-elysion`).
 
 ## Lancer (dev, sans Docker)
 ```bash
@@ -54,7 +54,11 @@ npm test ; npm run build         # 12 tests Vitest ; build de production dans di
 **Mise à jour d'une base existante : `alembic upgrade head`** (migration 0002 : verrouillage + sessions).
 Après connexion, créez le rôle « employe » (onglet Sécurité → Rôles → préréglage), puis les utilisateurs. En production : `ELYSION_ENV=prod` impose `ELYSION_COOKIE_SECURE=true` (HTTPS). Derrière Nginx : `ELYSION_TRUST_PROXY=true`. Annuaire AD : `ELYSION_LDAP_URL=ldaps://dc.corp.local`, `ELYSION_LDAP_TENANT`, `ELYSION_LDAP_BASE_DN`, `ELYSION_LDAP_BIND_TEMPLATE={username}@corp.local`, `ELYSION_LDAP_ROLE_MAP={"CN=Compta,OU=Groupes,DC=corp,DC=local":"compta"}`.
 
+## E-mails Microsoft 365 (Sprint 7) — voir `docs/microsoft365.md`
+`pip install -r requirements.txt` (nouvelle dépendance : `cryptography`). Clé du coffre de secrets : `python -m app.cli gen-vault-key` → `ELYSION_VAULT_KEYS` dans `.env` (**à sauvegarder**). Pas de migration nécessaire. Administration → « Ajouter des boîtes Microsoft 365 » → Indexer ; page **E-mails** (filtres expéditeur/destinataire/objet/dates, détail, conversation, résumé) ; l'assistant et la recherche couvrent aussi les e-mails et leurs pièces jointes. Un utilisateur ne lit que **sa** boîte (même adresse e-mail) et seulement avec la permission `emails:read`.
+
 ## Limites connues
+- Sprint 7 : connecteur Graph testé **uniquement contre un Graph simulé**, jamais contre un vrai tenant Microsoft 365. Synchronisation par fenêtre (pas de delta/webhooks), 2000 messages max par boîte et par passage. Le résumé de conversation et l'assistant ne filtrent pas par expéditeur/date en langage naturel (utiliser la page E-mails pour cela).
 - Sprint 6 : LDAP/AD testé avec un annuaire simulé (ldap3 mock), jamais contre un vrai contrôleur de domaine. Limiteur de débit en mémoire (un seul processus). Pas de 2FA, pas de coffre de secrets (Sprint 7), pas de SSO SAML/OIDC. Journal d'audit modifiable par un accès direct à la base.
 - Sprint 5 : UI testée avec un faux backend (Vitest/jsdom) et le proxy contre l'API réelle, jamais dans un vrai navigateur. Pas de tableau de bord ni de gestion des utilisateurs/rôles (Sprint 6), pas de rendu Markdown ni de streaming, pas de téléchargement du fichier original (seulement le texte indexé), composants maison Tailwind (pas de bibliothèque UI), pas d'i18n ni de test tablette réel.
 - Sprint 4 : intégration Qwen3 testée avec transport simulé uniquement ; le test réel est `scripts.smoke_ollama` chez vous. Chemin PostgreSQL (pgvector + plein texte) vérifié par compilation SQL, jamais exécuté. Pas de streaming ni de reranker. Changer de modèle d'embeddings impose de ré-indexer (supprimer/recréer la source). Le filtrage ACL se fait en Python avant la requête (OK jusqu'à quelques dizaines de milliers de documents).

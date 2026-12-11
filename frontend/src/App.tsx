@@ -6,6 +6,7 @@ import { AppLayout } from './layouts/AppLayout'
 import { Admin } from './pages/Admin'
 import { Chat } from './pages/Chat'
 import { Documents } from './pages/Documents'
+import { Emails } from './pages/Emails'
 import { Login } from './pages/Login'
 import { Search } from './pages/Search'
 import { Security } from './pages/Security'
@@ -31,6 +32,7 @@ export default function App() {
           <Route index element={<Chat />} />
           <Route path="search" element={<Search />} />
           <Route path="documents" element={<Documents />} />
+          <Route path="emails" element={<Emails />} />
           <Route path="security" element={<Security />} />
           <Route path="settings" element={<Settings />} />
           <Route element={<RequireAdmin />}><Route path="admin" element={<Admin />} /></Route>

@@ -24,7 +24,7 @@ export function Documents() {
             <tbody>
               {docs.map((d) => (
                 <tr key={d.id} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800">
-                  <td className="px-4 py-2">{d.index_state === 'indexed' ? <button className="font-medium text-indigo-600 hover:underline dark:text-indigo-400" onClick={() => setViewer(d)}>{d.title}</button> : d.title}</td>
+                  <td className="px-4 py-2">{d.meta.kind?.startsWith('email') && <Badge>{d.meta.kind === 'email' ? 'e-mail' : 'pièce jointe'}</Badge>} {d.index_state === 'indexed' ? <button className="font-medium text-indigo-600 hover:underline dark:text-indigo-400" onClick={() => setViewer(d)}>{d.title}</button> : d.title}</td>
                   <td className="px-4 py-2 font-mono text-xs text-zinc-500">{d.path}</td>
                   <td className="px-4 py-2">{state(d.index_state)}{d.meta.error && <span className="ml-2 text-xs text-red-600 dark:text-red-400">{d.meta.error}</span>}</td>
                 </tr>

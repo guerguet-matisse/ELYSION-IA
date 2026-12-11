@@ -3,6 +3,8 @@ import { Badge, Button, Card, ErrorBanner, PageTitle, Spinner, inputCls } from '
 import { api } from '../services/api'
 import type { AiStatus, DataSource, Job } from '../types'
 
+const M0 = { name: '', azure_tenant_id: '', client_id: '', client_secret: '', mailboxes: '', days: 90, extra_acl: '', allow_external: false }
+
 function AiCard({ s }: { s: AiStatus }) {
   const o = s.ollama
   return (
@@ -27,6 +29,9 @@ export function Admin() {
   const [err, setErr] = useState<string | null>(null)
   const [indexing, setIndexing] = useState<string | null>(null)
   const [f, setF] = useState({ name: '', root: '', acl: 'role:admin', ext: false })
+  const [m, setM] = useState(M0)
+  const [secretFor, setSecretFor] = useState<{ id: string; value: string } | null>(null)
+  const [confirmDel, setConfirmDel] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -43,6 +48,16 @@ export function Admin() {
       setF({ name: '', root: '', acl: 'role:admin', ext: false }); load()
     } catch (x) { setErr((x as Error).message) }
   }
+  async function createM365(e: FormEvent) {
+    e.preventDefault(); setErr(null)
+    const list = (v: string) => v.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)
+    try {
+      await api.createM365Source({ name: m.name.trim(), azure_tenant_id: m.azure_tenant_id.trim(), client_id: m.client_id.trim(), client_secret: m.client_secret,
+        mailboxes: list(m.mailboxes), days: Number(m.days), extra_acl: list(m.extra_acl), allow_external: m.allow_external })
+      setM(M0); load()
+    } catch (x) { setErr((x as Error).message); setM({ ...m, client_secret: '' }) }  // le secret n'est jamais conservé en cas d'erreur
+  }
+  async function act(fn: () => Promise<unknown>) { setErr(null); try { await fn() } catch (x) { setErr((x as Error).message) } finally { load() } }
   async function run(id: string) {
     setIndexing(id); setErr(null)
     try { await api.indexSource(id) } catch (x) { setErr((x as Error).message) } finally { setIndexing(null); load() }
@@ -57,9 +72,17 @@ export function Admin() {
         <ul className="mb-4 space-y-2">
           {sources.map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
-              <div className="min-w-0"><div className="font-medium">{s.name}</div><div className="truncate font-mono text-xs text-zinc-500">{s.config.root}</div>
-                <div className="mt-1 flex flex-wrap gap-1">{s.config.acl.map((a) => <Badge key={a}>{a}</Badge>)}{s.config.allow_external && <Badge tone="warn">envoi externe autorisé</Badge>}</div></div>
-              <Button variant="ghost" disabled={indexing === s.id} onClick={() => run(s.id)}>{indexing === s.id ? <Spinner label="Indexation…" /> : 'Indexer'}</Button>
+              <div className="min-w-0"><div className="font-medium">{s.name}</div><div className="truncate font-mono text-xs text-zinc-500">{s.kind === 'm365' ? `${s.config.mailboxes?.length ?? 0} boîte(s) · ${s.config.days} jours` : s.config.root}</div>
+                <div className="mt-1 flex flex-wrap gap-1">{s.kind === 'm365' && <Badge tone="ok">Microsoft 365</Badge>}{(s.kind === 'm365' ? s.config.extra_acl : s.config.acl)?.map((a) => <Badge key={a}>{a}</Badge>)}{s.config.allow_external && <Badge tone="warn">envoi externe autorisé</Badge>}</div>
+                {secretFor?.id === s.id && (
+                  <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); act(async () => { await api.setSourceSecret(s.id, secretFor.value); setSecretFor(null) }) }}>
+                    <input aria-label="Nouveau secret client" type="password" className={inputCls} placeholder="Nouveau secret client Azure" value={secretFor.value} onChange={(e) => setSecretFor({ id: s.id, value: e.target.value })} autoComplete="off" /><Button type="submit">OK</Button></form>)}</div>
+              <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                <Button variant="ghost" disabled={indexing === s.id} onClick={() => run(s.id)}>{indexing === s.id ? <Spinner label="Indexation…" /> : 'Indexer'}</Button>
+                {s.kind === 'm365' && <Button variant="ghost" onClick={() => setSecretFor({ id: s.id, value: '' })}>Secret</Button>}
+                {confirmDel === s.id ? <Button variant="danger" onClick={() => { setConfirmDel(null); act(() => api.deleteSource(s.id)) }}>Confirmer la suppression</Button>
+                  : <Button variant="danger" onClick={() => setConfirmDel(s.id)}>Supprimer</Button>}
+              </div>
             </li>
           ))}
           {!sources.length && <li className="text-sm text-zinc-500">Aucune source.</li>}
@@ -70,6 +93,21 @@ export function Admin() {
           <input aria-label="ACL" className={inputCls + ' sm:col-span-2'} placeholder="Accès : role:admin, role:compta, user:<id>, tenant:*" value={f.acl} onChange={(e) => setF({ ...f, acl: e.target.value })} />
           <label className="flex items-center gap-2 text-xs text-zinc-500 sm:col-span-2"><input type="checkbox" checked={f.ext} onChange={(e) => setF({ ...f, ext: e.target.checked })} />Autoriser l’envoi des extraits à un fournisseur IA externe</label>
           <Button type="submit" className="sm:col-span-2">Ajouter la source</Button>
+        </form>
+      </Card>
+      <Card>
+        <h2 className="mb-1 font-medium">Ajouter des boîtes Microsoft 365</h2>
+        <p className="mb-3 text-xs text-zinc-500">Lecture seule (Mail.Read). Le secret est chiffré dans le coffre et n’est plus jamais affiché. Voir docs/microsoft365.md.</p>
+        <form onSubmit={createM365} className="grid gap-2 sm:grid-cols-2">
+          <input aria-label="Nom de la source M365" className={inputCls} placeholder="Nom (ex. Boîtes direction)" value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} required />
+          <input aria-label="Tenant Azure" className={inputCls} placeholder="ID du tenant Azure" value={m.azure_tenant_id} onChange={(e) => setM({ ...m, azure_tenant_id: e.target.value })} required />
+          <input aria-label="ID client" className={inputCls} placeholder="ID client (application)" value={m.client_id} onChange={(e) => setM({ ...m, client_id: e.target.value })} required />
+          <input aria-label="Secret client" type="password" className={inputCls} placeholder="Secret client" value={m.client_secret} onChange={(e) => setM({ ...m, client_secret: e.target.value })} required autoComplete="off" />
+          <textarea aria-label="Boîtes" className={inputCls + ' sm:col-span-2'} rows={2} placeholder="Boîtes (adresses séparées par espace, virgule ou retour à la ligne)" value={m.mailboxes} onChange={(e) => setM({ ...m, mailboxes: e.target.value })} required />
+          <input aria-label="Jours à indexer" type="number" min={1} max={3650} className={inputCls} value={m.days} onChange={(e) => setM({ ...m, days: Number(e.target.value) })} />
+          <input aria-label="Accès supplémentaires" className={inputCls} placeholder="Accès en plus du propriétaire (ex. role:direction)" value={m.extra_acl} onChange={(e) => setM({ ...m, extra_acl: e.target.value })} />
+          <label className="flex items-center gap-2 text-xs text-zinc-500 sm:col-span-2"><input type="checkbox" checked={m.allow_external} onChange={(e) => setM({ ...m, allow_external: e.target.checked })} />Autoriser l’envoi des extraits à un fournisseur IA externe</label>
+          <Button type="submit" className="sm:col-span-2">Ajouter les boîtes</Button>
         </form>
       </Card>
       <Card>

@@ -14,6 +14,7 @@ export function AppLayout() {
           <NavLink to="/" end className={link}>💬 Assistant</NavLink>
           <NavLink to="/search" className={link}>🔎 Recherche</NavLink>
           <NavLink to="/documents" className={link}>📄 Documents</NavLink>
+          {can('emails:read') && <NavLink to="/emails" className={link}>✉️ E-mails</NavLink>}
           {can('admin:*') && <NavLink to="/admin" className={link}>🛠 Administration</NavLink>}
           {(can('admin:users') || can('audit:read')) && <NavLink to="/security" className={link}>🔐 Sécurité</NavLink>}
           <NavLink to="/settings" className={link}>⚙️ Paramètres</NavLink>
