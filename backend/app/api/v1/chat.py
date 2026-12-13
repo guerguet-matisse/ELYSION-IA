@@ -35,6 +35,7 @@ SYSTEM_GENERAL = ("Tu es ELYSION, l'assistant IA privé de l'entreprise. Répond
                   "Si tu n'es pas sûr d'une information, dis-le.")
 GENERAL_NOTE = "ℹ️ Aucun document de l'entreprise ne correspond : réponse de culture générale, à vérifier.\n\n"
 HISTORY = 20
+CITE_HINT = "\n\n(Réponds à partir des sources ci-dessus et cite chaque information avec son numéro, par exemple [1].)"  # rappel : les petits modèles oublient la consigne système
 
 
 def _conv(db: Session, u: User, cid: str) -> Conversation:
@@ -181,10 +182,10 @@ def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, 
         return t
     system = SYSTEM_RAG if use_docs else (SYSTEM_GENERAL if t.general or not body.use_documents else SYSTEM)
     try:
-        hist, t.hits = fit_prompt(system, hist, body.content, t.hits, t.docs, s.llm_context_tokens, s.llm_reserve_tokens)
+        hist, t.hits = fit_prompt(system, hist, body.content + (CITE_HINT if use_docs else ""), t.hits, t.docs, s.llm_context_tokens, s.llm_reserve_tokens)
     except PromptTooLong as e:
         raise HTTPException(413, f"Message trop long pour le modèle (maximum environ {e.max_chars} caractères)")
-    last = body.content if not t.hits else build_context(t.hits, t.docs) + "\n\nQuestion : " + body.content
+    last = body.content if not t.hits else (build_context(t.hits, t.docs) + "\n\nQuestion : " + body.content + CITE_HINT)
     t.msgs = [ChatMessage("system", system)] + [ChatMessage(m.role, m.content) for m in hist] + [ChatMessage("user", last)]
     t.provider = ai.name
     return t
