@@ -19,3 +19,14 @@ def tokenize(s: str, accents: bool = False) -> list[str]:
     if not accents:
         s = strip_accents(s)
     return [t for t in re.findall(r"\w+", s) if len(t) >= 3 and t not in STOP]
+
+
+SMALL_TALK = {strip_accents(w) for w in """bonjour bonsoir salut coucou hello hey merci beaucoup presente presenter presentes
+presentation toi vous peux pouvez faire fais aide aider aides capable capables vas allez bien super cool parfait daccord
+revoir bientot bye ciao elysion assistant""".split()}
+
+
+def is_small_talk(text: str) -> bool:
+    """Salutation / question sur l'assistant : pas de recherche documentaire."""
+    toks = tokenize(text)
+    return len(text) <= 120 and all(t in SMALL_TALK for t in toks)

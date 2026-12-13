@@ -136,3 +136,38 @@ def test_too_long_message_413_and_long_history_ok(env):
         r = c.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"content": f"{i} " + "z" * 2000,
                                                                               "use_documents": False})
         assert r.status_code == 200
+
+
+def test_no_think_switch_and_untagged_reasoning_blocked():
+    seen = []
+    LEAK = "Okay, let's tackle this query. The user asked \"bonjour présente toi\". Wait, the user..."
+    def h(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"message": {"content": LEAK}, "done_reason": "length"})
+    p = prov(h)
+    with pytest.raises(AIError, match="raisonnement"):  # jamais montré à l'utilisateur
+        p.chat([ChatMessage("system", "s"), ChatMessage("user", "bonjour")])
+    assert seen[0]["messages"][-1]["content"] == "bonjour /no_think" and seen[0]["messages"][0]["content"] == "s"
+    ok = prov(lambda r: httpx.Response(200, json={"message": {"content": "Bonjour, je suis ELYSION."}}))
+    assert ok.chat(M) == "Bonjour, je suis ELYSION."
+    other = OllamaProvider("http://x", "mistral", transport=httpx.MockTransport(lambda r: (seen.append(json.loads(r.content)), httpx.Response(200, json={"message": {"content": "ok"}}))[1]))
+    other.chat(M)
+    assert not seen[-1]["messages"][-1]["content"].endswith("/no_think")  # uniquement pour Qwen3
+
+
+def test_small_talk_detection():
+    from app.services.search.text import is_small_talk
+    for t in ("bonjour présente toi", "Salut !", "merci beaucoup", "qui es-tu ?", "tu peux m'aider ?", "Bonjour ELYSION"):
+        assert is_small_talk(t), t
+    for t in ("bonjour, retrouve le contrat Dupont", "présente le projet Orion", "facture de septembre"):
+        assert not is_small_talk(t), t
+
+
+def test_greeting_skips_document_search(env):
+    c, h = env
+    seen = FakeLLM("Bonjour, je suis ELYSION.")
+    c.app.dependency_overrides[get_provider] = lambda: seen
+    cid = c.post("/api/v1/conversations", headers=h).json()["id"]
+    r = c.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"content": "bonjour présente toi"}).json()
+    assert r["content"] == "Bonjour, je suis ELYSION." and r["sources"] == []
+    assert "Sources :" not in seen.seen[-1][-1].content and "ELYSION" in seen.seen[-1][0].content

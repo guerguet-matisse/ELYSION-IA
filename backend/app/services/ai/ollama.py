@@ -1,6 +1,6 @@
 import httpx
 from app.services.ai.base import AIError, ChatMessage
-from app.services.ai.sanitize import strip_reasoning
+from app.services.ai.sanitize import looks_like_reasoning, strip_reasoning
 
 
 class OllamaProvider:
@@ -17,6 +17,9 @@ class OllamaProvider:
         p = {"model": self.model, "stream": False, "keep_alive": self.keep_alive,
              "options": {"num_ctx": self.num_ctx, "num_predict": self.num_predict},
              "messages": [{"role": m.role, "content": m.content} for m in messages]}
+        if think is not True and "qwen3" in self.model.lower() and p["messages"] and p["messages"][-1]["role"] == "user":
+            # commutateur officiel de Qwen3 : fonctionne même si le gabarit du Modelfile ignore le paramètre « think »
+            p["messages"][-1]["content"] += " /no_think"
         if think is not None:
             p["think"] = think
         return p
@@ -32,6 +35,8 @@ class OllamaProvider:
         except (httpx.HTTPError, KeyError, ValueError) as e:
             raise AIError(f"Ollama indisponible ou réponse invalide: {type(e).__name__}") from e
         out = strip_reasoning(raw)
+        if looks_like_reasoning(out):
+            raise AIError("Le modèle a renvoyé son raisonnement au lieu d'une réponse (vérifiez le gabarit du Modelfile)")
         if not out:
             raise AIError("Réponse vide (le modèle n'a produit que du raisonnement ou rien)")
         return out

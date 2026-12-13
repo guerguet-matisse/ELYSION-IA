@@ -13,12 +13,14 @@ from app.services.ai.embeddings import Embedder, get_embedder
 from app.services.rag.budget import PromptTooLong, fit_prompt
 from app.services.rag.answer import NO_RESULT, SYSTEM_RAG, build_context, finalize, provider_filter
 from app.services.search.retrieval import hybrid_search
+from app.services.search.text import is_small_talk
 from app.services.ai.registry import get_provider
 
 router = APIRouter(prefix="/conversations", tags=["chat"])
-SYSTEM = ("Tu es ELYSION, assistant professionnel d'entreprise. Réponds en français, de façon concise. "
-          "Tu n'as pour l'instant accès à aucun document ni e-mail de l'entreprise : "
-          "n'invente jamais de document, d'e-mail ou de fait ; dis-le si tu ne sais pas.")
+SYSTEM = ("Tu es ELYSION, l'assistant IA privé de l'entreprise : tu retrouves et résumes ses documents et e-mails en citant tes sources. "
+          "Réponds en français, de façon concise, directement, sans exposer ton raisonnement. "
+          "Aucun document n'accompagne ce message : n'invente jamais de document, d'e-mail ou de fait ; "
+          "dis-le si tu ne sais pas.")
 HISTORY = 20
 
 
@@ -65,14 +67,15 @@ def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Dep
                       Message.id.desc()).limit(HISTORY)).all()[::-1]
     prev_t = hist[-1].created_at if hist else None
     hits, docs, degraded, sources = [], {}, False, []
-    if body.use_documents:  # ACL appliquées dans hybrid_search, avant toute lecture de contenu
+    use_docs = body.use_documents and not is_small_talk(body.content)
+    if use_docs:  # ACL appliquées dans hybrid_search, avant toute lecture de contenu
         hits, degraded, docs = hybrid_search(db, u, body.content, emb, s.rag_top_k, s.rag_min_cosine)
         hits = provider_filter(db, hits, docs, ai.is_external)
-    if body.use_documents and not hits:  # rien de pertinent et autorisé : le modèle n'est pas appelé
+    if use_docs and not hits:  # rien de pertinent et autorisé : le modèle n'est pas appelé
         answer = NO_RESULT + (" (recherche sémantique indisponible)" if degraded else "")
         provider = None
     else:
-        system = SYSTEM_RAG if body.use_documents else SYSTEM
+        system = SYSTEM_RAG if use_docs else SYSTEM
         try:
             hist, hits = fit_prompt(system, hist, body.content, hits, docs, s.llm_context_tokens, s.llm_reserve_tokens)
         except PromptTooLong as e:
