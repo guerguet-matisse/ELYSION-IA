@@ -1,4 +1,7 @@
+import json
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from fastapi.responses import StreamingResponse
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,7 +11,8 @@ from app.schemas.chat import ConversationOut, MessageIn, MessageOut
 from app.security.acl import require_perm
 from app.security.ratelimit import enforce
 from app.core.config import Settings, get_settings
-from app.services.ai.base import AIError, ChatMessage, ChatProvider
+from app.services.ai.base import AIError, ChatMessage, ChatProvider, stream_chat
+from app.services.ai.sanitize import strip_reasoning
 from app.services.ai.embeddings import Embedder, get_embedder
 from app.services.rag.budget import PromptTooLong, fit_prompt
 from app.services.rag.answer import NO_RESULT, SYSTEM_RAG, build_context, finalize, provider_filter
@@ -62,60 +66,128 @@ def delete(cid: str, db: Session = Depends(get_db), u: User = Depends(require_pe
     db.delete(_conv(db, u, cid)); db.commit()
 
 
-@router.post("/{cid}/messages", response_model=MessageOut)
-def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
-         ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
-         s: Settings = Depends(get_settings)):
+@dataclass
+class Turn:
+    cid: str
+    title_from: str | None
+    content: str
+    prev_t: datetime | None
+    msgs: list | None = None  # None : pas d'appel au modèle (réponse immédiate)
+    immediate: str | None = None
+    hits: list = field(default_factory=list)
+    docs: dict = field(default_factory=dict)
+    degraded: bool = False
+    general: bool = False
+    provider: str | None = None
+
+
+def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, emb, s: Settings) -> Turn:
+    """Tout ce qui précède l'appel au modèle : droits, recherche (ACL avant lecture), budget de contexte."""
     enforce(f"chat:{u.id}", s.chat_rate_per_min)  # le LLM local est la ressource rare
     c = _conv(db, u, cid)
     hist = db.scalars(select(Message).where(Message.conversation_id == cid).order_by(Message.created_at.desc(),
                       Message.id.desc()).limit(HISTORY)).all()[::-1]
-    prev_t = hist[-1].created_at if hist else None
-    hits, docs, degraded, sources = [], {}, False, []
+    t = Turn(cid, body.content if c.title == "Nouvelle conversation" else None, body.content, hist[-1].created_at if hist else None)
     use_docs = body.use_documents and not is_small_talk(body.content)
-    if use_docs:  # ACL appliquées dans hybrid_search, avant toute lecture de contenu
-        hits, degraded, docs = hybrid_search(db, u, body.content, emb, s.rag_top_k, s.rag_min_cosine)
-        hits = provider_filter(db, hits, docs, ai.is_external)
-    general = False
-    if use_docs and not hits and body.general_fallback:  # mode « Auto » : réponse générale, sans aucun document
-        use_docs, general = False, True
-    if use_docs and not hits:  # rien de pertinent et autorisé : le modèle n'est pas appelé
-        answer = NO_RESULT + (" (recherche sémantique indisponible)" if degraded else "")
-        provider = None
-    else:
-        system = SYSTEM_RAG if use_docs else (SYSTEM_GENERAL if general or not body.use_documents else SYSTEM)
-        try:
-            hist, hits = fit_prompt(system, hist, body.content, hits, docs, s.llm_context_tokens, s.llm_reserve_tokens)
-        except PromptTooLong as e:
-            raise HTTPException(413,
-                                f"Message trop long pour le modèle (maximum environ {e.max_chars} caractères)")
-        last = body.content if not hits else build_context(hits, docs) + "\n\nQuestion : " + body.content
-        msgs = [ChatMessage("system", system)] + [ChatMessage(m.role, m.content) for m in hist] + \
-               [ChatMessage("user", last)]
-        provider = ai.name
-        try:
-            answer = ai.chat(msgs)
-        except AIError as e:
-            db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="chat.error", resource=cid,
-                            detail={"err": str(e)}))
-            db.commit()
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"Moteur IA indisponible : {e}")
-        if hits:
-            answer, sources = finalize(answer, hits, docs)
-        if general:
-            answer = GENERAL_NOTE + answer
+    if use_docs:
+        t.hits, t.degraded, t.docs = hybrid_search(db, u, body.content, emb, s.rag_top_k, s.rag_min_cosine)
+        t.hits = provider_filter(db, t.hits, t.docs, ai.is_external)
+    if use_docs and not t.hits and body.general_fallback:  # mode « Auto » : réponse générale, sans aucun document
+        use_docs, t.general = False, True
+    if use_docs and not t.hits:  # rien de pertinent et autorisé : le modèle n'est pas appelé
+        t.immediate = NO_RESULT + (" (recherche sémantique indisponible)" if t.degraded else "")
+        return t
+    system = SYSTEM_RAG if use_docs else (SYSTEM_GENERAL if t.general or not body.use_documents else SYSTEM)
+    try:
+        hist, t.hits = fit_prompt(system, hist, body.content, t.hits, t.docs, s.llm_context_tokens, s.llm_reserve_tokens)
+    except PromptTooLong as e:
+        raise HTTPException(413, f"Message trop long pour le modèle (maximum environ {e.max_chars} caractères)")
+    last = body.content if not t.hits else build_context(t.hits, t.docs) + "\n\nQuestion : " + body.content
+    t.msgs = [ChatMessage("system", system)] + [ChatMessage(m.role, m.content) for m in hist] + [ChatMessage("user", last)]
+    t.provider = ai.name
+    return t
+
+
+def _ai_error(db: Session, u: User, cid: str, e: AIError) -> str:
+    db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="chat.error", resource=cid, detail={"err": str(e)}))
+    db.commit()
+    return f"Moteur IA indisponible : {e}"
+
+
+def _finish(t: Turn, raw: str | None, db: Session, tenant_id: str, user_id: str, external: bool, streamed: bool = False) -> Message:
+    """Après la réponse : citations, enregistrement (ordre strict), audit."""
+    sources: list = []
+    answer = t.immediate if raw is None else raw
+    if raw is not None and t.hits:
+        answer, sources = finalize(answer, t.hits, t.docs)
+    if raw is not None and t.general:
+        answer = GENERAL_NOTE + answer
     t0 = datetime.now(timezone.utc)
-    if prev_t is not None:
-        prev_t = prev_t.replace(tzinfo=timezone.utc) if prev_t.tzinfo is None else prev_t
-        t0 = max(t0, prev_t + timedelta(milliseconds=1))  # ordre strict, indépendant de la résolution d'horloge
-    um = Message(tenant_id=u.tenant_id, conversation_id=cid, role="user", content=body.content, created_at=t0)
-    am = Message(tenant_id=u.tenant_id, conversation_id=cid, role="assistant", content=answer or "(réponse vide)",
+    if t.prev_t is not None:
+        prev = t.prev_t.replace(tzinfo=timezone.utc) if t.prev_t.tzinfo is None else t.prev_t
+        t0 = max(t0, prev + timedelta(milliseconds=1))  # ordre strict, indépendant de la résolution d'horloge
+    um = Message(tenant_id=tenant_id, conversation_id=t.cid, role="user", content=t.content, created_at=t0)
+    am = Message(tenant_id=tenant_id, conversation_id=t.cid, role="assistant", content=answer or "(réponse vide)",
                  sources=sources, created_at=t0 + timedelta(milliseconds=1))
     db.add_all([um, am])
-    if c.title == "Nouvelle conversation":
-        c.title = body.content[:60]
-    db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="chat.message", resource=cid,
-                    detail={"provider": provider, "external": ai.is_external if provider else False,
-                            "docs_sent": sorted({h.document_id for h in hits}), "degraded": degraded}))
+    if t.title_from:
+        c = db.get(Conversation, t.cid)
+        if c and c.title == "Nouvelle conversation":
+            c.title = t.title_from[:60]
+    db.add(AuditLog(tenant_id=tenant_id, user_id=user_id, action="chat.message", resource=t.cid,
+                    detail={"provider": t.provider, "external": external if t.provider else False,
+                            "docs_sent": sorted({h.document_id for h in t.hits}) if t.msgs else [], "degraded": t.degraded,
+                            "streamed": streamed}))
     db.commit()
     return am
+
+
+@router.post("/{cid}/messages", response_model=MessageOut)
+def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
+         ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
+         s: Settings = Depends(get_settings)):
+    t = _prepare(cid, body, db, u, ai, emb, s)
+    raw = None
+    if t.msgs is not None:
+        try:
+            raw = ai.chat(t.msgs)
+        except AIError as e:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, _ai_error(db, u, cid, e))
+    return _finish(t, raw, db, u.tenant_id, u.id, ai.is_external)
+
+
+def _sse(event: str, data) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+
+@router.post("/{cid}/messages/stream")
+def send_stream(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
+                ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
+                s: Settings = Depends(get_settings)):
+    """Même traitement que /messages, mais la réponse arrive au fil de l'eau (Server-Sent Events).
+    Événements : « delta » (texte), « done » (message final enregistré, citations nettoyées), « error »."""
+    t = _prepare(cid, body, db, u, ai, emb, s)  # droits / limites / 404 / 413 : erreurs HTTP normales, avant le flux
+    bind, tenant_id, user_id = db.get_bind(), u.tenant_id, u.id
+
+    def gen():
+        raw = None
+        with Session(bind, expire_on_commit=False) as db2:  # session propre au flux (la requête peut être terminée)
+            if t.msgs is not None:
+                parts: list[str] = []
+                try:
+                    for piece in stream_chat(ai, t.msgs):
+                        parts.append(piece)
+                        yield _sse("delta", {"t": piece})
+                    raw = strip_reasoning("".join(parts))  # version finale, identique au mode non diffusé
+                    if not raw:
+                        raise AIError("Réponse vide")
+                except AIError as e:
+                    db2.add(AuditLog(tenant_id=tenant_id, user_id=user_id, action="chat.error", resource=cid, detail={"err": str(e)}))
+                    db2.commit()
+                    yield _sse("error", {"detail": f"Moteur IA indisponible : {e}"})
+                    return
+            am = _finish(t, raw, db2, tenant_id, user_id, ai.is_external, streamed=True)
+            yield _sse("done", MessageOut.model_validate(am, from_attributes=True).model_dump(mode="json"))
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})  # Nginx : pas de mise en tampon

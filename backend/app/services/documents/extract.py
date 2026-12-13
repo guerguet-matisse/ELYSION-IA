@@ -1,6 +1,7 @@
 import csv
 import io
 from pathlib import Path
+from app.services.documents.ocr import OcrUnavailable, ocr_image, ocr_pdf
 
 
 class ExtractionError(Exception):
@@ -18,10 +19,17 @@ def _text(b: bytes) -> str:
 
 def _pdf(p: Path) -> str:
     from pypdf import PdfReader
-    pages = [pg.extract_text() or "" for pg in PdfReader(io.BytesIO(p.read_bytes())).pages]
+    data = p.read_bytes()
+    pages = [pg.extract_text() or "" for pg in PdfReader(io.BytesIO(data)).pages]
     t = "\n\n".join(x.strip() for x in pages if x.strip())
-    if not t:
-        raise ExtractionError("PDF sans texte extractible (OCR non disponible)")
+    if not any(c.isalnum() for c in t):  # aucun texte exploitable : PDF scanné → reconnaissance de caractères
+        try:
+            t = ocr_pdf(data)
+        except OcrUnavailable as e:
+            raise ExtractionError(f"PDF scanné : {e}")
+        if not t.strip():
+            raise ExtractionError("PDF scanné : aucun texte reconnu")
+        return "[Texte reconnu par OCR]\n" + t
     return t
 
 
@@ -67,11 +75,25 @@ def _csv(p: Path) -> str:
     return "\n".join(" | ".join(r) for r in rows if any(r))
 
 
+def _image(p: Path) -> str:
+    try:
+        t = ocr_image(p.read_bytes())
+    except OcrUnavailable as e:
+        raise ExtractionError(str(e))
+    if not t.strip():
+        raise ExtractionError("Image : aucun texte reconnu")
+    return "[Texte reconnu par OCR]\n" + t
+
+
+IMAGES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
+
+
 def extract_text(p: Path) -> str:
     ext = p.suffix.lower()
     try:
         t = {".txt": lambda: _text(p.read_bytes()), ".csv": lambda: _csv(p), ".pdf": lambda: _pdf(p),
-             ".docx": lambda: _docx(p), ".xlsx": lambda: _xlsx(p), ".pptx": lambda: _pptx(p)}[ext]()
+             ".docx": lambda: _docx(p), ".xlsx": lambda: _xlsx(p), ".pptx": lambda: _pptx(p),
+             **{e: (lambda: _image(p)) for e in IMAGES}}[ext]()
     except ExtractionError:
         raise
     except KeyError:

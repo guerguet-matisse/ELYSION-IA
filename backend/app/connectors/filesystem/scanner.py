@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-SUPPORTED = {".txt", ".csv", ".pdf", ".docx", ".xlsx", ".pptx"}
+SUPPORTED = {".txt", ".csv", ".pdf", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
 
 
 class SourceUnavailable(Exception):

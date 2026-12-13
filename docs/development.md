@@ -62,7 +62,14 @@ Après connexion, créez le rôle « employe » (onglet Sécurité → Rôles �
 ## Déploiement (Sprint 8)
 `python infrastructure/scripts/init_env.py` → `make_cert.py` → `docker compose up -d --build` → `docker compose exec backend python -m app.deploy_check` → `python infrastructure/scripts/smoke.py`. Tests sur PostgreSQL réel : définir `ELYSION_TEST_DATABASE_URL=postgresql+psycopg://…` puis `pytest -q` (les tests `test_postgres.py` sont sinon ignorés). Migration 0003 (PostgreSQL uniquement) : recherche plein texte insensible aux accents.
 
+## Version 1.1
+- **OCR** (`services/documents/ocr.py`) : PDF sans texte et images PNG/JPG/TIFF/BMP via Tesseract (`fra+eng`, 50 pages max, `ELYSION_OCR_LANG`, `ELYSION_OCR_MAX_PAGES`). Inclus dans l'image Docker du backend ; en développement local sous Windows, installer Tesseract (sinon : erreur « OCR non disponible » sur ces fichiers, le reste fonctionne).
+- **Comparaison** : `POST /documents/compare {a, b, summarize}` (droits vérifiés sur les deux documents ; résumé IA : permission `chat:use`, règles d'envoi externe identiques au chat).
+- **Tableau de bord** : `GET /dashboard` (chiffres personnels limités à ce que l'utilisateur peut voir ; section entreprise pour `admin:*` / `audit:read`).
+- **Temps réel** : `POST /conversations/{id}/messages/stream` (Server-Sent Events : `delta`, `done`, `error`) ; raisonnement filtré au fil de l'eau ; Nginx sans mise en tampon (`X-Accel-Buffering: no`).
+
 ## Limites connues
+- v1.1 : l'OCR rend l'indexation des scans lente (quelques secondes par page, indexation toujours synchrone) ; la diffusion n'a pas été testée à travers Nginx dans un vrai navigateur ; comparaison sur le texte indexé (pas la mise en forme), limitée à 20 000 lignes ; le tableau de bord calcule à la volée (prévu pour quelques milliers d'événements par jour).
 - Sprint 8 : images Docker et `docker compose` **non exécutés dans mon environnement** (pas de Docker) ; Nginx validé avec un vrai Nginx 1.24 et la configuration réelle, PostgreSQL 16 + pgvector validé sur un vrai serveur (suite complète, migrations, sauvegarde/restauration), mais pas dans le conteneur `pgvector/pgvector:pg16`. Limiteur de débit applicatif en mémoire : un seul processus backend.
 - Hors MVP (cahier des charges) : OCR/Docling, connecteurs SMB/NAS natifs (monter le partage) et Exchange local, comparaison de documents, tableau de bord, reranker, streaming, 2FA/SSO.
 - Sprint 7 : connecteur Graph testé **uniquement contre un Graph simulé**, jamais contre un vrai tenant Microsoft 365. Synchronisation par fenêtre (pas de delta/webhooks), 2000 messages max par boîte et par passage. Le résumé de conversation et l'assistant ne filtrent pas par expéditeur/date en langage naturel (utiliser la page E-mails pour cela).

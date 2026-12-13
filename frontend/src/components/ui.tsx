@@ -74,6 +74,7 @@ const P: Record<string, string> = {
   gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2',
   plus: 'M12 5v14M5 12h14', send: 'M5 12h14m-6-6 6 6-6 6', copy: 'M9 9h11v11H9zM5 15V4h11', logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   trash: 'M5 7h14M10 7V4h4v3m-7 0 1 13h8l1-13',
+  chart: 'M4 20V10m6 10V4m6 16v-7m4 7H3',
 }
 export const Icon = ({ name, className = 'size-4' }: { name: keyof typeof P | string; className?: string }) => (
   <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[name]} /></svg>

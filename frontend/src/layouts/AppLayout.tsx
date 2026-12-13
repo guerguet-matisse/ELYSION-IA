@@ -16,6 +16,7 @@ export function AppLayout() {
         <div className="mb-6 flex items-center gap-2.5 px-2"><Logo /><div><div className="text-[15px] font-semibold tracking-tight">ELYSION</div><div className="text-[11px] text-zinc-400">IA privée d’entreprise</div></div></div>
         <nav className="flex flex-1 flex-col gap-0.5">
           <NavLink to="/" end className={link}><Icon name="chat" />Assistant</NavLink>
+          <NavLink to="/dashboard" className={link}><Icon name="chart" />Tableau de bord</NavLink>
           <NavLink to="/search" className={link}><Icon name="search" />Recherche</NavLink>
           <NavLink to="/documents" className={link}><Icon name="doc" />Documents</NavLink>
           {can('emails:read') && <NavLink to="/emails" className={link}><Icon name="mail" />E-mails</NavLink>}

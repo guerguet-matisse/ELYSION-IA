@@ -14,7 +14,7 @@
   <img alt="Hébergement" src="https://img.shields.io/badge/h%C3%A9bergement-sur%20vos%20serveurs-7c3aed">
   <img alt="IA" src="https://img.shields.io/badge/IA-locale%20(Ollama)-4f46e5">
   <img alt="Langue" src="https://img.shields.io/badge/langue-fran%C3%A7ais-0ea5e9">
-  <img alt="Statut" src="https://img.shields.io/badge/version-1.0%20pilote-16a34a">
+  <img alt="Statut" src="https://img.shields.io/badge/version-1.1-16a34a">
 </p>
 
 ---
@@ -65,10 +65,13 @@ Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En
 **Assistant**
 - Questions en langage naturel, en français
 - Trois modes : *Auto* (documents d'abord, sinon culture générale signalée), *Documents* (strictement sourcé), *Général*
+- Réponses affichées **en temps réel**, au fil de l'écriture
 - Historique des conversations, citations cliquables, visionneuse du passage source
 
 **Documents**
 - Dossiers et partages réseau : PDF, Word, Excel, PowerPoint, TXT, CSV
+- **Documents scannés et images** (PNG, JPG, TIFF) lus par reconnaissance de caractères (OCR), en français
+- **Comparaison de deux versions** d'un document : différences ligne par ligne et résumé des changements par l'IA
 - Indexation incrémentale : seuls les fichiers nouveaux ou modifiés sont retraités ; fichiers supprimés retirés de l'index
 - Recherche hybride : mots-clés (insensible aux accents) + sens (recherche sémantique)
 
@@ -81,6 +84,10 @@ Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En
 - Comptes locaux ou **Active Directory / LDAP**, rôles et permissions
 - Sessions sécurisées, verrouillage après tentatives échouées, limitation de débit
 - Secrets chiffrés, HTTPS, **journal d'audit** consultable (connexions, lectures, recherches, envois à l'IA)
+
+**Tableau de bord**
+- Pour chacun : ses questions, ses conversations, les documents et e-mails auxquels il a accès
+- Pour la direction : utilisateurs actifs, questions posées, alertes de sécurité, état de l'indexation
 
 **Administration**
 - Gestion des utilisateurs, rôles et sources depuis l'interface
@@ -181,10 +188,10 @@ Oui : un pilote sur un périmètre limité (un service, quelques dossiers) perme
 ## Feuille de route
 
 - ✅ **Version 1.0 (pilote)** : assistant sourcé, documents, e-mails Microsoft 365, sécurité et audit, Active Directory, interface, application Windows, déploiement Docker
-- 🔜 Reconnaissance de texte (OCR) pour les documents scannés
-- 🔜 Comparaison de versions de documents
+- ✅ **Version 1.1** : OCR des documents scannés, comparaison de versions, tableau de bord, réponses en temps réel
 - 🔜 Connecteurs Exchange sur site et partages SMB natifs
-- 🔜 Tableau de bord d'usage, réponses en temps réel, double authentification
+- 🔜 Double authentification et SSO
+- 🔜 Indexation en arrière-plan pour les très gros volumes
 
 ---
 

@@ -92,11 +92,17 @@ export function Chat() {
     try {
       let id = current
       if (!id) { id = (await api.createConversation()).id; setCurrent(id) }
-      const answer = await api.send(id, content, mode !== 'general', mode === 'auto')
-      setMessages((m) => [...m, answer])
+      const live: Message = { id: 'live', role: 'assistant', content: '', sources: [], created_at: new Date().toISOString() }
+      let started = false
+      const answer = await api.sendStream(id, content, mode !== 'general', mode === 'auto', (t) => {
+        if (!started) { started = true; setMessages((m) => [...m, live]) }
+        live.content += t
+        setMessages((m) => m.map((x) => (x.id === 'live' ? { ...live } : x)))
+      })
+      setMessages((m) => [...m.filter((x) => x.id !== 'live'), answer])  // version finale : citations nettoyées, sources
       refresh()
     } catch (e) {
-      setMessages((m) => m.filter((x) => x.id !== temp.id))
+      setMessages((m) => m.filter((x) => x.id !== temp.id && x.id !== 'live'))  // rien n'est enregistré côté serveur
       setText(content); setErr((e as Error).message)
     } finally { setBusy(false) }
   }
@@ -143,7 +149,7 @@ export function Chat() {
               {messages.map((m) => m.role === 'user' ? (
                 <div key={m.id} className="fade-in flex justify-end"><div className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-zinc-900 px-4 py-2.5 text-[14.5px] text-white dark:bg-white dark:text-zinc-900">{m.content}</div></div>
               ) : <Assistant key={m.id} m={m} onOpen={setViewer} />)}
-              {busy && (
+              {busy && !messages.some((x) => x.id === 'live') && (
                 <div className="flex items-center gap-3"><Logo size={26} /><span className="flex items-center gap-1 text-sm text-zinc-400" aria-label="ELYSION réfléchit…">
                   <span className="dot size-1.5 rounded-full bg-violet-500" /><span className="dot size-1.5 rounded-full bg-violet-500" /><span className="dot size-1.5 rounded-full bg-violet-500" /></span></div>
               )}

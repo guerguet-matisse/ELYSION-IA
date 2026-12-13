@@ -1,6 +1,7 @@
+import json
 import httpx
 from app.services.ai.base import AIError, ChatMessage
-from app.services.ai.sanitize import looks_like_reasoning, strip_reasoning
+from app.services.ai.sanitize import ReasoningFilter, looks_like_reasoning, strip_reasoning
 
 
 class OllamaProvider:
@@ -41,6 +42,36 @@ class OllamaProvider:
             raise AIError("Réponse vide (le modèle n'a produit que du raisonnement ou rien)")
         return out
 
+
+    def stream(self, messages: list[ChatMessage]):
+        """Réponse diffusée morceau par morceau, raisonnement filtré au passage."""
+        filt = ReasoningFilter()
+        for attempt in range(2):
+            try:
+                with self._c.stream("POST", "/api/chat", json={**self._payload(messages, self.think), "stream": True}) as r:
+                    if r.status_code == 400 and self.think is not None and attempt == 0:
+                        r.read()
+                        if "think" in r.text.lower():
+                            self.think = None  # modèle/version sans paramètre « think »
+                            continue
+                    r.raise_for_status()
+                    for line in r.iter_lines():
+                        if not line.strip():
+                            continue
+                        d = json.loads(line)
+                        if d.get("error"):
+                            raise AIError(f"Ollama : {d['error']}")
+                        out = filt.feed((d.get("message") or {}).get("content") or "")
+                        if out:
+                            yield out
+                        if d.get("done"):
+                            break
+            except (httpx.HTTPError, ValueError) as e:
+                raise AIError(f"Ollama indisponible ou réponse invalide: {type(e).__name__}") from e
+            tail = filt.close()
+            if tail:
+                yield tail
+            return
 
 def ollama_status(url: str, chat_model: str, embed_model: str, timeout: float = 5.0,
                   transport: httpx.BaseTransport | None = None) -> dict:

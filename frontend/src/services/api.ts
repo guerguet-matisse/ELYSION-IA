@@ -1,4 +1,4 @@
-import type { AdminUser, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
+import type { AdminUser, Comparison, Dashboard, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
 
 const BASE = '/api/v1'
 const CSRF = { 'X-Requested-With': 'elysion' }
@@ -58,7 +58,54 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
   return data as T
 }
 
+/** POST diffusé (Server-Sent Events) : appelle onDelta à chaque morceau, renvoie la donnée de l'événement « done ». */
+async function streamPost<T>(path: string, body: unknown, onDelta: (t: string) => void): Promise<T> {
+  const go = () => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'text/event-stream' }
+    const t = getToken()
+    if (t) headers.Authorization = `Bearer ${t}`
+    return fetch(BASE + path, { method: 'POST', headers, body: JSON.stringify(body) })
+  }
+  let res: Response
+  try {
+    res = await go()
+    if (res.status === 401 && (await refreshSession())) res = await go()
+  } catch {
+    throw new ApiError(0, 'Serveur injoignable')
+  }
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => null)
+    if (res.status === 401) { setToken(null); onUnauthorized() }
+    throw new ApiError(res.status, detail(data, `Erreur ${res.status}`))
+  }
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (value) buf += dec.decode(value, { stream: true })
+    let i: number
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, i); buf = buf.slice(i + 2)
+      let ev = 'message', data = ''
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) ev = line.slice(6).trim()
+        else if (line.startsWith('data:')) data += line.slice(5).trim()
+      }
+      const payload = data ? JSON.parse(data) : {}
+      if (ev === 'delta') onDelta(payload.t ?? '')
+      else if (ev === 'done') return payload as T
+      else if (ev === 'error') throw new ApiError(503, payload.detail ?? 'Moteur IA indisponible')
+    }
+    if (done) throw new ApiError(0, 'Connexion interrompue pendant la réponse')
+  }
+}
+
 export const api = {
+  sendStream: (id: string, content: string, use_documents: boolean, general_fallback: boolean, onDelta: (t: string) => void) =>
+    streamPost<Message>(`/conversations/${id}/messages/stream`, { content, use_documents, general_fallback }, onDelta),
+  compare: (a: string, b: string, summarize = false) => request<Comparison>('POST', '/documents/compare', { a, b, summarize }),
+  dashboard: () => request<Dashboard>('GET', '/dashboard'),
   emails: (p: Record<string, string | undefined>) => {
     const q = new URLSearchParams(); Object.entries(p).forEach(([k, v]) => v && q.set(k, v)); q.set('limit', '50')
     return request<EmailItem[]>('GET', `/emails?${q}`)

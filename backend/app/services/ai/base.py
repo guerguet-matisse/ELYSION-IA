@@ -17,3 +17,11 @@ class ChatProvider(Protocol):
     is_external: bool
 
     def chat(self, messages: list[ChatMessage]) -> str: ...
+
+
+def stream_chat(ai, messages: list[ChatMessage]):
+    """Morceaux de texte au fil de l'eau ; repli sur une réponse en un bloc si le fournisseur ne diffuse pas."""
+    if hasattr(ai, "stream"):
+        yield from ai.stream(messages)
+    else:
+        yield ai.chat(messages)

@@ -50,7 +50,7 @@ def mx(client, db):
              "Facture en pièce jointe.", conv="fact", has_att=True)
     fake.add(ALICE, "m4", "Brouillon", (ALICE, "Alice"), [], ago(1), "pas envoyé", draft=True)
     fake.attach("m3", "a1", "facture.txt", "Facture de septembre : 450 euros, fournisseur Martin.".encode())
-    fake.attach("m3", "a2", "logo.png", b"\x89PNG", ctype="image/png")
+    fake.attach("m3", "a2", "logo.gif", b"GIF89a", ctype="image/gif")
     fake.attach("m3", "a3", "gros.pdf", b"%PDF", size=60 * 1024 * 1024, ctype="application/pdf")
     fake.attach("m3", "a4", "inline.txt", b"x", inline=True)
     fake.add(BOB, "b1", "Confidentiel RH", ("rh@corp.test", "RH"), [(BOB, "Bob")], ago(2),
@@ -192,7 +192,7 @@ def test_index_flow_incremental_changes_and_deletions(mx, db):
     e1 = db.query(Email).filter_by(source_uid=f"{ALICE}|m1").one()
     assert e1.sender == "dupont@fournisseur.fr" and {r["address"] for r in e1.recipients} == {ALICE, BOB} and e1.thread_id == "orion"
     atts = {a.filename: a for a in db.query(EmailAttachment)}
-    assert set(atts) == {"facture.txt", "logo.png", "gros.pdf"} and atts["logo.png"].document_id is None  # inline ignorée
+    assert set(atts) == {"facture.txt", "logo.gif", "gros.pdf"} and atts["logo.gif"].document_id is None  # inline ignorée
     assert db.get(Document, atts["facture.txt"].document_id).meta["kind"] == "email_attachment"
     assert db.get(Document, atts["gros.pdf"].document_id).index_state == "error"
     c0 = db.query(DocumentChunk).join(Document).filter(Document.source_uid == f"{ALICE}|m1").order_by(DocumentChunk.position).first()
@@ -307,7 +307,7 @@ def test_email_filters_detail_and_audit(mx, db):
     assert "validé" in d["body"] and [t["subject"] for t in d["thread"]] == ["Projet Orion - budget"] and d["document_id"]
     inv = next(x for x in mx.c.get("/api/v1/emails", headers=h, params={"subject": "Facture"}).json())
     att = mx.c.get(f"/api/v1/emails/{inv['id']}", headers=h).json()["attachment_list"]
-    assert {a["filename"]: a["searchable"] for a in att} == {"facture.txt": True, "logo.png": False, "gros.pdf": True}
+    assert {a["filename"]: a["searchable"] for a in att} == {"facture.txt": True, "logo.gif": False, "gros.pdf": True}
     assert inv["attachments"] == 3 and "email.read" in [a.action for a in db.query(AuditLog)]
 
 

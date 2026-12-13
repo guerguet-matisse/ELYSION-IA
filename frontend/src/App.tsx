@@ -5,6 +5,7 @@ import { useTheme } from './hooks/useTheme'
 import { AppLayout } from './layouts/AppLayout'
 import { Admin } from './pages/Admin'
 import { Chat } from './pages/Chat'
+import { Dashboard } from './pages/Dashboard'
 import { Documents } from './pages/Documents'
 import { Emails } from './pages/Emails'
 import { Login } from './pages/Login'
@@ -30,6 +31,7 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route index element={<Chat />} />
+          <Route path="dashboard" element={<Dashboard />} />
           <Route path="search" element={<Search />} />
           <Route path="documents" element={<Documents />} />
           <Route path="emails" element={<Emails />} />

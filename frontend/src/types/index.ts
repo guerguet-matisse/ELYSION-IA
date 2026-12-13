@@ -21,3 +21,11 @@ export interface ThreadItem { id: string; subject: string; sender: string; sent_
 export interface EmailDetail extends EmailItem { recipients: { address: string; name: string; kind: string }[]; body: string; document_id: string | null; attachment_list: { filename: string; size: number; mime_type: string; searchable: boolean }[]; thread: ThreadItem[] }
 export interface Summary { summary: string; used: ThreadItem[] }
 export interface M365Form { name: string; azure_tenant_id: string; client_id: string; client_secret: string; mailboxes: string[]; days: number; extra_acl: string[]; allow_external: boolean }
+export interface Comparison { similarity: number; added: number; removed: number; summary: string | null
+  blocks: { op: 'equal' | 'add' | 'del' | 'skip'; text: string }[]; a: { id: string; title: string; path: string }; b: { id: string; title: string; path: string } }
+export interface Dashboard {
+  me: { conversations: number; questions_7d: number; questions_per_day: { day: string; n: number }[] }
+  documents: { files: number; emails: number; attachments: number; errors: number }
+  org: null | { users: number; active_users_7d: number; sources: number; questions_7d: number; security_events_7d: number; ai_errors_7d: number
+    failed_jobs: number; last_index: string | null; activity: { day: string; questions: number; searches: number; logins: number }[] }
+}

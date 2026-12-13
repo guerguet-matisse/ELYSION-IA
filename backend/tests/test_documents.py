@@ -39,7 +39,7 @@ def files(tmp_path):
     p = Presentation(); s = p.slides.add_slide(p.slide_layouts[5]); s.shapes.title.text = "Devis fournisseur"; p.save(r / "d.pptx")
     make_pdf(r / "doc.pdf", "Rapport annuel 2025")
     (r / "casse.pdf").write_bytes(b"pas un pdf")
-    (r / "image.png").write_bytes(b"x")
+    (r / "image.svg").write_bytes(b"<svg/>")
     return r
 
 
@@ -98,7 +98,7 @@ def test_index_flow(env, db, files):
     assert j["stats"]["embedded"] == 6 and j["stats"]["embed_pending"] == 0
     docs = env.get("/api/v1/documents", headers=h).json()
     assert {d["path"]: d["index_state"] for d in docs}["casse.pdf"] == "error"
-    assert "image.png" not in {d["path"] for d in docs}
+    assert "image.svg" not in {d["path"] for d in docs}
     # 2e passage : rien ne change
     j2 = env.post(f"/api/v1/data-sources/{sid}/index", headers=h).json()
     assert j2["stats"]["unchanged"] == 6 and j2["stats"]["indexed"] == 0
