@@ -12,3 +12,4 @@ backups/
 data/
 .env.*
 !.env.example
+desktop/ELYSION.exe

@@ -1,0 +1,77 @@
+# ELYSION — guide technique (développement)
+Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 8 — déploiement** (MVP complet : RAG documents + e-mails, sécurité, interface, Ollama/Qwen3 `qwen3-4b-elysion`).
+
+**Installation en production : `docs/installation.md`** (Docker Compose, Nginx/TLS, PostgreSQL + pgvector, sauvegardes, modes on-premise / hybride).
+
+## Lancer (dev, sans Docker)
+```bash
+cd backend && python3 -m venv ../.venv && . ../.venv/bin/activate && pip install -r requirements-dev.txt
+export ELYSION_SECRET_KEY=$(python -c "import secrets;print(secrets.token_urlsafe(48))")
+PYTHONPATH=. pytest -q
+```
+## Lancer (Docker)
+```bash
+cp .env.example .env   # renseigner ELYSION_DB_PASSWORD et ELYSION_SECRET_KEY
+docker compose up -d --build
+docker compose exec backend python -m app.cli create-tenant "MonEntreprise" admin@exemple.fr 'MotDePasseFort'
+```
+API : http://localhost:8080/api/v1/health — Swagger : /docs (hors `ELYSION_ENV=prod`).
+
+## Moteur IA (Sprint 2)
+```powershell
+ollama pull qwen2.5:7b   # puis laisser Ollama tourner
+```
+API : `POST /api/v1/conversations`, `GET /conversations`, `POST /conversations/{id}/messages` `{"content": "..."}`, `GET /conversations/{id}/messages`, `DELETE /conversations/{id}`. Tout est Bearer-authentifié, limité à l'utilisateur et à son tenant.
+
+## Documents (Sprint 3)
+Dans `.env` : `ELYSION_FS_ALLOWED_ROOTS=["C:/Donnees"]` (JSON ; seuls ces dossiers sont indexables).
+Admin : `POST /data-sources` `{"name","root","acl":["role:admin"]}` → `POST /data-sources/{id}/index` → `GET /indexing-jobs`.
+Utilisateurs : `GET /documents`, `GET /documents/{id}` (filtrés par ACL : `user:<id>`, `role:<nom>`, `tenant:*` ; ACL vide = refus ; pas de contournement admin).
+Formats : TXT, CSV, PDF (texte), DOCX, XLSX, PPTX. Ré-indexation incrémentale (hash), suppression des documents disparus, ACL resynchronisées à chaque passage ; source injoignable = index conservé.
+
+## Recherche et réponses sourcées (Sprint 4)
+`ollama pull bge-m3` (embeddings 1024 dim, requis pour la recherche sémantique). Après indexation : `GET /search?q=...` (hybride : vecteurs + plein texte, fusion RRF, ACL appliquées avant lecture). `POST /conversations/{id}/messages` répond **à partir des documents autorisés** avec citations `[n]` dans `sources` ; aucun document pertinent = pas d'appel au modèle. `"use_documents": false` pour un chat simple. Sans embeddings : mode dégradé (lexical seul, `degraded: true`).
+Fournisseur externe : n'envoie que les documents des sources créées avec `allow_external: true`.
+
+## Ollama / Qwen3 (Windows, PowerShell, dans backend/)
+```powershell
+$env:ELYSION_SECRET_KEY = python -c "import secrets;print(secrets.token_urlsafe(48))"
+$env:PYTHONPATH = "."
+$env:ELYSION_OLLAMA_CHAT_MODEL = "qwen3-4b-elysion"   # défaut ; $env:ELYSION_LLM_CONTEXT_TOKENS = "4096" (défaut)
+python -m scripts.smoke_ollama      # vérifie statut, chat (sans <think>), embeddings
+```
+Backend : raisonnement Qwen3 retiré (`<think>…</think>`, `message.thinking` ignoré, `think:false` envoyé ; repli automatique si Ollama/modèle ne le gère pas), budget de contexte (système > question > sources > historique récent, estimation prudente 3 car./token), `keep_alive` 30 min, `GET /admin/ai/status` (admin).
+
+## Interface (Sprint 5) — 2 terminaux
+```powershell
+# 1) API (backend/, venv activé, variables ELYSION_* définies)
+uvicorn app.main:app_factory --factory --port 8000
+# 2) UI (frontend/)   Node 20+
+npm install ; npm run dev        # http://localhost:5173 (proxy /api → :8000)
+npm test ; npm run build         # 12 tests Vitest ; build de production dans dist/
+```
+Écrans : connexion, assistant (historique, sources cliquables, visionneuse de document), recherche, documents, administration (état Ollama, sources, indexation, journaux d'indexation), paramètres (thème clair/sombre). Le jeton est gardé en `sessionStorage` (30 min, pas encore de refresh).
+
+## Sécurité (Sprint 6) — voir `docs/security.md`
+**Mise à jour d'une base existante : `alembic upgrade head`** (migration 0002 : verrouillage + sessions).
+Après connexion, créez le rôle « employe » (onglet Sécurité → Rôles → préréglage), puis les utilisateurs. En production : `ELYSION_ENV=prod` impose `ELYSION_COOKIE_SECURE=true` (HTTPS). Derrière Nginx : `ELYSION_TRUST_PROXY=true`. Annuaire AD : `ELYSION_LDAP_URL=ldaps://dc.corp.local`, `ELYSION_LDAP_TENANT`, `ELYSION_LDAP_BASE_DN`, `ELYSION_LDAP_BIND_TEMPLATE={username}@corp.local`, `ELYSION_LDAP_ROLE_MAP={"CN=Compta,OU=Groupes,DC=corp,DC=local":"compta"}`.
+
+## E-mails Microsoft 365 (Sprint 7) — voir `docs/microsoft365.md`
+`pip install -r requirements.txt` (nouvelle dépendance : `cryptography`). Clé du coffre de secrets : `python -m app.cli gen-vault-key` → `ELYSION_VAULT_KEYS` dans `.env` (**à sauvegarder**). Pas de migration nécessaire. Administration → « Ajouter des boîtes Microsoft 365 » → Indexer ; page **E-mails** (filtres expéditeur/destinataire/objet/dates, détail, conversation, résumé) ; l'assistant et la recherche couvrent aussi les e-mails et leurs pièces jointes. Un utilisateur ne lit que **sa** boîte (même adresse e-mail) et seulement avec la permission `emails:read`.
+
+## Déploiement (Sprint 8)
+`python infrastructure/scripts/init_env.py` → `make_cert.py` → `docker compose up -d --build` → `docker compose exec backend python -m app.deploy_check` → `python infrastructure/scripts/smoke.py`. Tests sur PostgreSQL réel : définir `ELYSION_TEST_DATABASE_URL=postgresql+psycopg://…` puis `pytest -q` (les tests `test_postgres.py` sont sinon ignorés). Migration 0003 (PostgreSQL uniquement) : recherche plein texte insensible aux accents.
+
+## Limites connues
+- Sprint 8 : images Docker et `docker compose` **non exécutés dans mon environnement** (pas de Docker) ; Nginx validé avec un vrai Nginx 1.24 et la configuration réelle, PostgreSQL 16 + pgvector validé sur un vrai serveur (suite complète, migrations, sauvegarde/restauration), mais pas dans le conteneur `pgvector/pgvector:pg16`. Limiteur de débit applicatif en mémoire : un seul processus backend.
+- Hors MVP (cahier des charges) : OCR/Docling, connecteurs SMB/NAS natifs (monter le partage) et Exchange local, comparaison de documents, tableau de bord, reranker, streaming, 2FA/SSO.
+- Sprint 7 : connecteur Graph testé **uniquement contre un Graph simulé**, jamais contre un vrai tenant Microsoft 365. Synchronisation par fenêtre (pas de delta/webhooks), 2000 messages max par boîte et par passage. Le résumé de conversation et l'assistant ne filtrent pas par expéditeur/date en langage naturel (utiliser la page E-mails pour cela).
+- Sprint 6 : LDAP/AD testé avec un annuaire simulé (ldap3 mock), jamais contre un vrai contrôleur de domaine. Limiteur de débit en mémoire (un seul processus). Pas de 2FA, pas de coffre de secrets (Sprint 7), pas de SSO SAML/OIDC. Journal d'audit modifiable par un accès direct à la base.
+- Sprint 5 : UI testée avec un faux backend (Vitest/jsdom) et le proxy contre l'API réelle, jamais dans un vrai navigateur. Pas de tableau de bord ni de gestion des utilisateurs/rôles (Sprint 6), pas de rendu Markdown ni de streaming, pas de téléchargement du fichier original (seulement le texte indexé), composants maison Tailwind (pas de bibliothèque UI), pas d'i18n ni de test tablette réel.
+- Sprint 4 : intégration Qwen3 testée avec transport simulé uniquement ; le test réel est `scripts.smoke_ollama` chez vous. Chemin PostgreSQL (pgvector + plein texte) vérifié par compilation SQL, jamais exécuté. Pas de streaming ni de reranker. Changer de modèle d'embeddings impose de ré-indexer (supprimer/recréer la source). Le filtrage ACL se fait en Python avant la requête (OK jusqu'à quelques dizaines de milliers de documents).
+- Sprint 3 : pas d'OCR ni de Docling (PDF scannés → erreur « OCR non disponible »), pas d'embeddings (Sprint 4), indexation synchrone (pas de Redis/file de tâches), ACL du dossier = valeur configurée à la création (pas encore lue depuis NTFS/SMB), filtrage ACL fait en Python (à passer en SQL au Sprint 4), SMB/NAS non implémentés (monter le partage comme dossier).
+- Sprint 2 : pas de streaming ni de RAG (l'IA répond sans accès aux documents) ; testé avec faux fournisseur et transport HTTP simulé, pas avec un vrai Ollama (absent ici).
+- Docker/PostgreSQL non testés (indisponibles dans l'environnement de dev) ; tests et migration validés sur SQLite.
+- Migration 0001 = baseline depuis les modèles ; migrations incrémentales ensuite.
+- Dimension d'embedding fixée à 1024 (`models/entities.py`), à aligner avec le modèle choisi au Sprint 4.
+- Pas encore : RBAC par route, ACL à la récupération, rate limiting, refresh tokens (Sprint 6).

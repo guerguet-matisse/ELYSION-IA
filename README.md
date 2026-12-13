@@ -1,77 +1,194 @@
-# ELYSION
-Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 8 — déploiement** (MVP complet : RAG documents + e-mails, sécurité, interface, Ollama/Qwen3 `qwen3-4b-elysion`).
+<p align="center">
+  <img src="docs/assets/logo.png" width="88" alt="ELYSION">
+</p>
 
-**Installation en production : `docs/installation.md`** (Docker Compose, Nginx/TLS, PostgreSQL + pgvector, sauvegardes, modes on-premise / hybride).
+<h1 align="center">ELYSION</h1>
 
-## Lancer (dev, sans Docker)
-```bash
-cd backend && python3 -m venv ../.venv && . ../.venv/bin/activate && pip install -r requirements-dev.txt
-export ELYSION_SECRET_KEY=$(python -c "import secrets;print(secrets.token_urlsafe(48))")
-PYTHONPATH=. pytest -q
+<p align="center">
+  <strong>L'assistant IA privé de votre entreprise.</strong><br>
+  Posez une question, retrouvez l'information dans vos documents et vos e-mails, avec ses sources.<br>
+  Installé chez vous : vos données ne quittent pas votre réseau.
+</p>
+
+<p align="center">
+  <img alt="Hébergement" src="https://img.shields.io/badge/h%C3%A9bergement-sur%20vos%20serveurs-7c3aed">
+  <img alt="IA" src="https://img.shields.io/badge/IA-locale%20(Ollama)-4f46e5">
+  <img alt="Langue" src="https://img.shields.io/badge/langue-fran%C3%A7ais-0ea5e9">
+  <img alt="Statut" src="https://img.shields.io/badge/version-1.0%20pilote-16a34a">
+</p>
+
+---
+
+## Le problème
+
+Dans une PME, l'information est partout : serveurs de fichiers, NAS, boîtes mail, versions successives d'un même contrat.
+Résultat : un temps précieux passé à **chercher** plutôt qu'à **travailler**, et des informations qui se perdent.
+Les assistants IA grand public n'aident pas : ils ne connaissent pas vos documents, et leur confier vos données pose un vrai problème de confidentialité.
+
+## La solution
+
+ELYSION se connecte à vos sources internes, les indexe **sur vos propres serveurs**, et répond aux questions de vos équipes en langage naturel, **en citant précisément les documents utilisés**.
+
+> *Exemple :*
+>
+> **« Retrouve le contrat Dupont signé en 2025. »**
+> → *Le contrat a été signé le 14 mars 2025 pour une durée de 3 ans, avec une clause de confidentialité* **[1]**.
+> **[1]** `Contrats/Clients/contrat_dupont_2025.pdf`
+
+| Ce qu'on demande à ELYSION | Ce qu'il fait |
+|---|---|
+| « Où est la procédure de maintenance des machines ? » | Retrouve le document et en résume les étapes |
+| « Dans quel dossier se trouve la facture de septembre ? » | Indique le fichier exact, cliquable |
+| « Résume les échanges avec ce fournisseur » | Synthétise la conversation e-mail, message par message |
+| « Rédige une relance polie pour ce devis » | Répond comme un assistant généraliste (mode Auto) |
+
+---
+
+## Pourquoi ELYSION
+
+### 🔒 Vos données restent chez vous
+Mode **on-premise** : base de données, index, modèle d'IA et interface tournent sur vos serveurs. **Aucune donnée n'est envoyée à un fournisseur externe**, et le logiciel refuse de démarrer si une configuration contraire est détectée.
+
+### 🎯 Des réponses vérifiables, jamais inventées
+Chaque réponse cite ses sources ; un clic ouvre le passage d'origine. Si aucun document ne contient l'information, ELYSION le dit. Les réponses de culture générale sont **explicitement signalées** comme telles.
+
+### 👥 Chacun ne voit que ce qu'il a le droit de voir
+Les droits d'accès sont vérifiés **avant** toute recherche et **avant** tout envoi au modèle d'IA : un employé ne peut pas obtenir, même indirectement, le contenu d'un dossier ou d'une boîte mail auquel il n'a pas accès. L'IA ne décide jamais des droits.
+
+### 🧩 Indépendant des fournisseurs d'IA
+Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En mode **hybride**, possibilité d'utiliser un modèle distant, source par source, uniquement si vous l'autorisez.
+
+---
+
+## Fonctionnalités
+
+**Assistant**
+- Questions en langage naturel, en français
+- Trois modes : *Auto* (documents d'abord, sinon culture générale signalée), *Documents* (strictement sourcé), *Général*
+- Historique des conversations, citations cliquables, visionneuse du passage source
+
+**Documents**
+- Dossiers et partages réseau : PDF, Word, Excel, PowerPoint, TXT, CSV
+- Indexation incrémentale : seuls les fichiers nouveaux ou modifiés sont retraités ; fichiers supprimés retirés de l'index
+- Recherche hybride : mots-clés (insensible aux accents) + sens (recherche sémantique)
+
+**E-mails (Microsoft 365)**
+- Connexion en **lecture seule** ; pièces jointes indexées
+- Recherche par expéditeur, destinataire, objet, dates
+- Résumé d'une conversation entière ; chacun ne lit que **sa** boîte (boîtes partagées sur autorisation)
+
+**Sécurité**
+- Comptes locaux ou **Active Directory / LDAP**, rôles et permissions
+- Sessions sécurisées, verrouillage après tentatives échouées, limitation de débit
+- Secrets chiffrés, HTTPS, **journal d'audit** consultable (connexions, lectures, recherches, envois à l'IA)
+
+**Administration**
+- Gestion des utilisateurs, rôles et sources depuis l'interface
+- État du moteur IA, suivi des indexations et des erreurs
+- Vérification d'installation en une commande, sauvegardes automatisables
+
+**Application de bureau**
+- `ELYSION.exe` pour Windows : raccourci sur le bureau, ouverture dans une fenêtre dédiée
+
+---
+
+## Comment ça marche
+
+```mermaid
+flowchart LR
+    U["👤 Collaborateur<br/>navigateur ou ELYSION.exe"] -->|HTTPS| N[Nginx]
+    N --> A["API ELYSION<br/>droits d'accès vérifiés"]
+    A --> P[("PostgreSQL + pgvector<br/>index privé")]
+    A --> O["🧠 Modèle IA local<br/>Ollama"]
+    F["📁 Serveurs de fichiers / NAS"] -->|indexation| A
+    M["✉️ Microsoft 365<br/>lecture seule"] -.->|mode hybride| A
+    subgraph "Votre réseau"
+      N
+      A
+      P
+      O
+      F
+    end
 ```
-## Lancer (Docker)
-```bash
-cp .env.example .env   # renseigner ELYSION_DB_PASSWORD et ELYSION_SECRET_KEY
-docker compose up -d --build
-docker compose exec backend python -m app.cli create-tenant "MonEntreprise" admin@exemple.fr 'MotDePasseFort'
-```
-API : http://localhost:8080/api/v1/health — Swagger : /docs (hors `ELYSION_ENV=prod`).
 
-## Moteur IA (Sprint 2)
+1. **Indexation** : ELYSION lit vos sources autorisées, découpe les documents et calcule leur représentation sémantique.
+2. **Question** : la recherche ne porte que sur les documents que l'utilisateur a le droit de consulter.
+3. **Réponse** : le modèle d'IA rédige à partir des seuls extraits retrouvés, et ELYSION affiche les sources.
+
+---
+
+## Deux modes de déploiement
+
+| | **On-premise** | **Hybride** |
+|---|---|---|
+| Serveur, base, index | Chez vous | Chez vous |
+| Modèle d'IA | Local | Local ou distant, au choix |
+| Données envoyées à l'extérieur | **Aucune** | Uniquement les sources que vous autorisez |
+| E-mails Microsoft 365 | Désactivé | Disponible |
+| Idéal pour | Données sensibles, secteurs réglementés | Besoin d'un modèle plus puissant |
+
+---
+
+## Prérequis
+
+| | Pilote (≤ 20 utilisateurs) | Production (jusqu'à 250 utilisateurs) |
+|---|---|---|
+| Serveur | Windows 10/11 ou Linux, Docker | Linux recommandé, Docker |
+| Mémoire | 16 Go | 32 Go et plus |
+| Carte graphique | Recommandée (8 Go de VRAM) | Recommandée (16 Go de VRAM et plus) |
+| Postes utilisateurs | Navigateur récent ou Windows 10/11 | Idem |
+
+Les besoins réels dépendent du volume de documents et du modèle d'IA choisi : ils sont dimensionnés pendant le pilote.
+
+---
+
+## Installation
+
+L'installation se fait en quelques commandes sur un serveur équipé de Docker :
+
 ```powershell
-ollama pull qwen2.5:7b   # puis laisser Ollama tourner
+python infrastructure/scripts/init_env.py      # configuration et secrets générés automatiquement
+python infrastructure/scripts/make_cert.py     # certificat HTTPS
+docker compose up -d --build                   # démarrage
+docker compose exec backend python -m app.deploy_check   # vérification
 ```
-API : `POST /api/v1/conversations`, `GET /conversations`, `POST /conversations/{id}/messages` `{"content": "..."}`, `GET /conversations/{id}/messages`, `DELETE /conversations/{id}`. Tout est Bearer-authentifié, limité à l'utilisateur et à son tenant.
 
-## Documents (Sprint 3)
-Dans `.env` : `ELYSION_FS_ALLOWED_ROOTS=["C:/Donnees"]` (JSON ; seuls ces dossiers sont indexables).
-Admin : `POST /data-sources` `{"name","root","acl":["role:admin"]}` → `POST /data-sources/{id}/index` → `GET /indexing-jobs`.
-Utilisateurs : `GET /documents`, `GET /documents/{id}` (filtrés par ACL : `user:<id>`, `role:<nom>`, `tenant:*` ; ACL vide = refus ; pas de contournement admin).
-Formats : TXT, CSV, PDF (texte), DOCX, XLSX, PPTX. Ré-indexation incrémentale (hash), suppression des documents disparus, ACL resynchronisées à chaque passage ; source injoignable = index conservé.
+Puis, sur chaque poste : `desktop/Installer.cmd` crée le raccourci **ELYSION** sur le bureau.
 
-## Recherche et réponses sourcées (Sprint 4)
-`ollama pull bge-m3` (embeddings 1024 dim, requis pour la recherche sémantique). Après indexation : `GET /search?q=...` (hybride : vecteurs + plein texte, fusion RRF, ACL appliquées avant lecture). `POST /conversations/{id}/messages` répond **à partir des documents autorisés** avec citations `[n]` dans `sources` ; aucun document pertinent = pas d'appel au modèle. `"use_documents": false` pour un chat simple. Sans embeddings : mode dégradé (lexical seul, `degraded: true`).
-Fournisseur externe : n'envoie que les documents des sources créées avec `allow_external: true`.
+📘 Guide complet : [`docs/installation.md`](docs/installation.md) · Sécurité : [`docs/security.md`](docs/security.md) · Microsoft 365 : [`docs/microsoft365.md`](docs/microsoft365.md) · Développement : [`docs/development.md`](docs/development.md)
 
-## Ollama / Qwen3 (Windows, PowerShell, dans backend/)
-```powershell
-$env:ELYSION_SECRET_KEY = python -c "import secrets;print(secrets.token_urlsafe(48))"
-$env:PYTHONPATH = "."
-$env:ELYSION_OLLAMA_CHAT_MODEL = "qwen3-4b-elysion"   # défaut ; $env:ELYSION_LLM_CONTEXT_TOKENS = "4096" (défaut)
-python -m scripts.smoke_ollama      # vérifie statut, chat (sans <think>), embeddings
-```
-Backend : raisonnement Qwen3 retiré (`<think>…</think>`, `message.thinking` ignoré, `think:false` envoyé ; repli automatique si Ollama/modèle ne le gère pas), budget de contexte (système > question > sources > historique récent, estimation prudente 3 car./token), `keep_alive` 30 min, `GET /admin/ai/status` (admin).
+---
 
-## Interface (Sprint 5) — 2 terminaux
-```powershell
-# 1) API (backend/, venv activé, variables ELYSION_* définies)
-uvicorn app.main:app_factory --factory --port 8000
-# 2) UI (frontend/)   Node 20+
-npm install ; npm run dev        # http://localhost:5173 (proxy /api → :8000)
-npm test ; npm run build         # 12 tests Vitest ; build de production dans dist/
-```
-Écrans : connexion, assistant (historique, sources cliquables, visionneuse de document), recherche, documents, administration (état Ollama, sources, indexation, journaux d'indexation), paramètres (thème clair/sombre). Le jeton est gardé en `sessionStorage` (30 min, pas encore de refresh).
+## Questions fréquentes
 
-## Sécurité (Sprint 6) — voir `docs/security.md`
-**Mise à jour d'une base existante : `alembic upgrade head`** (migration 0002 : verrouillage + sessions).
-Après connexion, créez le rôle « employe » (onglet Sécurité → Rôles → préréglage), puis les utilisateurs. En production : `ELYSION_ENV=prod` impose `ELYSION_COOKIE_SECURE=true` (HTTPS). Derrière Nginx : `ELYSION_TRUST_PROXY=true`. Annuaire AD : `ELYSION_LDAP_URL=ldaps://dc.corp.local`, `ELYSION_LDAP_TENANT`, `ELYSION_LDAP_BASE_DN`, `ELYSION_LDAP_BIND_TEMPLATE={username}@corp.local`, `ELYSION_LDAP_ROLE_MAP={"CN=Compta,OU=Groupes,DC=corp,DC=local":"compta"}`.
+**Nos documents servent-ils à entraîner une IA ?**
+Non. Le modèle est utilisé tel quel, sur vos serveurs. Vos documents sont seulement indexés dans votre propre base de données.
 
-## E-mails Microsoft 365 (Sprint 7) — voir `docs/microsoft365.md`
-`pip install -r requirements.txt` (nouvelle dépendance : `cryptography`). Clé du coffre de secrets : `python -m app.cli gen-vault-key` → `ELYSION_VAULT_KEYS` dans `.env` (**à sauvegarder**). Pas de migration nécessaire. Administration → « Ajouter des boîtes Microsoft 365 » → Indexer ; page **E-mails** (filtres expéditeur/destinataire/objet/dates, détail, conversation, résumé) ; l'assistant et la recherche couvrent aussi les e-mails et leurs pièces jointes. Un utilisateur ne lit que **sa** boîte (même adresse e-mail) et seulement avec la permission `emails:read`.
+**ELYSION peut-il modifier ou supprimer nos fichiers ou e-mails ?**
+Non. Les dossiers sont montés en lecture seule et Microsoft 365 est connecté avec une permission de lecture uniquement.
 
-## Déploiement (Sprint 8)
-`python infrastructure/scripts/init_env.py` → `make_cert.py` → `docker compose up -d --build` → `docker compose exec backend python -m app.deploy_check` → `python infrastructure/scripts/smoke.py`. Tests sur PostgreSQL réel : définir `ELYSION_TEST_DATABASE_URL=postgresql+psycopg://…` puis `pytest -q` (les tests `test_postgres.py` sont sinon ignorés). Migration 0003 (PostgreSQL uniquement) : recherche plein texte insensible aux accents.
+**Que se passe-t-il si un collaborateur quitte l'entreprise ?**
+Désactiver son compte coupe immédiatement toutes ses sessions. Avec Active Directory, ses droits suivent ceux de l'annuaire.
 
-## Limites connues
-- Sprint 8 : images Docker et `docker compose` **non exécutés dans mon environnement** (pas de Docker) ; Nginx validé avec un vrai Nginx 1.24 et la configuration réelle, PostgreSQL 16 + pgvector validé sur un vrai serveur (suite complète, migrations, sauvegarde/restauration), mais pas dans le conteneur `pgvector/pgvector:pg16`. Limiteur de débit applicatif en mémoire : un seul processus backend.
-- Hors MVP (cahier des charges) : OCR/Docling, connecteurs SMB/NAS natifs (monter le partage) et Exchange local, comparaison de documents, tableau de bord, reranker, streaming, 2FA/SSO.
-- Sprint 7 : connecteur Graph testé **uniquement contre un Graph simulé**, jamais contre un vrai tenant Microsoft 365. Synchronisation par fenêtre (pas de delta/webhooks), 2000 messages max par boîte et par passage. Le résumé de conversation et l'assistant ne filtrent pas par expéditeur/date en langage naturel (utiliser la page E-mails pour cela).
-- Sprint 6 : LDAP/AD testé avec un annuaire simulé (ldap3 mock), jamais contre un vrai contrôleur de domaine. Limiteur de débit en mémoire (un seul processus). Pas de 2FA, pas de coffre de secrets (Sprint 7), pas de SSO SAML/OIDC. Journal d'audit modifiable par un accès direct à la base.
-- Sprint 5 : UI testée avec un faux backend (Vitest/jsdom) et le proxy contre l'API réelle, jamais dans un vrai navigateur. Pas de tableau de bord ni de gestion des utilisateurs/rôles (Sprint 6), pas de rendu Markdown ni de streaming, pas de téléchargement du fichier original (seulement le texte indexé), composants maison Tailwind (pas de bibliothèque UI), pas d'i18n ni de test tablette réel.
-- Sprint 4 : intégration Qwen3 testée avec transport simulé uniquement ; le test réel est `scripts.smoke_ollama` chez vous. Chemin PostgreSQL (pgvector + plein texte) vérifié par compilation SQL, jamais exécuté. Pas de streaming ni de reranker. Changer de modèle d'embeddings impose de ré-indexer (supprimer/recréer la source). Le filtrage ACL se fait en Python avant la requête (OK jusqu'à quelques dizaines de milliers de documents).
-- Sprint 3 : pas d'OCR ni de Docling (PDF scannés → erreur « OCR non disponible »), pas d'embeddings (Sprint 4), indexation synchrone (pas de Redis/file de tâches), ACL du dossier = valeur configurée à la création (pas encore lue depuis NTFS/SMB), filtrage ACL fait en Python (à passer en SQL au Sprint 4), SMB/NAS non implémentés (monter le partage comme dossier).
-- Sprint 2 : pas de streaming ni de RAG (l'IA répond sans accès aux documents) ; testé avec faux fournisseur et transport HTTP simulé, pas avec un vrai Ollama (absent ici).
-- Docker/PostgreSQL non testés (indisponibles dans l'environnement de dev) ; tests et migration validés sur SQLite.
-- Migration 0001 = baseline depuis les modèles ; migrations incrémentales ensuite.
-- Dimension d'embedding fixée à 1024 (`models/entities.py`), à aligner avec le modèle choisi au Sprint 4.
-- Pas encore : RBAC par route, ACL à la récupération, rate limiting, refresh tokens (Sprint 6).
+**Et si l'IA se trompe ?**
+Chaque affirmation tirée de vos documents est accompagnée de sa source, consultable en un clic. Les réponses sans source sont clairement signalées.
+
+**Peut-on l'essayer ?**
+Oui : un pilote sur un périmètre limité (un service, quelques dossiers) permet de mesurer le gain avant tout déploiement.
+
+---
+
+## Feuille de route
+
+- ✅ **Version 1.0 (pilote)** : assistant sourcé, documents, e-mails Microsoft 365, sécurité et audit, Active Directory, interface, application Windows, déploiement Docker
+- 🔜 Reconnaissance de texte (OCR) pour les documents scannés
+- 🔜 Comparaison de versions de documents
+- 🔜 Connecteurs Exchange sur site et partages SMB natifs
+- 🔜 Tableau de bord d'usage, réponses en temps réel, double authentification
+
+---
+
+<p align="center">
+  <strong>ELYSION</strong> — l'intelligence de votre entreprise, sans compromis sur la confidentialité.<br>
+  <sub>Contact et démonstration : <em>[à compléter]</em></sub>
+</p>

@@ -1,0 +1,17 @@
+ELYSION - application de bureau (Windows 10/11)
+
+Installation (une fois par poste) :
+  1. Double-cliquez sur Installer.cmd
+  2. Indiquez l'adresse du serveur ELYSION fournie par votre administrateur
+     (ex. https://elysion.monentreprise.local)
+  3. Un raccourci « ELYSION » apparaît sur le bureau.
+
+ELYSION s'ouvre dans sa propre fenêtre (via Microsoft Edge, déjà présent sur Windows).
+L'adresse du serveur se modifie dans %LOCALAPPDATA%\ELYSION\ELYSION.ini
+
+Poste serveur : copiez ce dossier « desktop » dans le dossier ELYSION (à côté de
+docker-compose.yml) puis lancez Installer.cmd : le raccourci proposera de démarrer
+le serveur s'il est arrêté.
+
+Note : Windows SmartScreen peut afficher un avertissement au premier lancement
+(application non signée) : « Informations complémentaires » puis « Exécuter quand même ».
