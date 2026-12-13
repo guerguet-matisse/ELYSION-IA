@@ -171,3 +171,14 @@ def test_greeting_skips_document_search(env):
     r = c.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"content": "bonjour présente toi"}).json()
     assert r["content"] == "Bonjour, je suis ELYSION." and r["sources"] == []
     assert "Sources :" not in seen.seen[-1][-1].content and "ELYSION" in seen.seen[-1][0].content
+
+
+def test_503_explains_the_cause(env):
+    c, h = env
+    class Leaky:
+        name, is_external = "ollama", False
+        def chat(self, m): raise AIError("Le modèle a renvoyé son raisonnement au lieu d'une réponse (vérifiez le gabarit du Modelfile)")
+    c.app.dependency_overrides[get_provider] = lambda: Leaky()
+    cid = c.post("/api/v1/conversations", headers=h).json()["id"]
+    r = c.post(f"/api/v1/conversations/{cid}/messages", headers=h, json={"content": "capitale de la France ?", "use_documents": False})
+    assert r.status_code == 503 and "raisonnement" in r.json()["detail"] and "Modelfile" in r.json()["detail"]

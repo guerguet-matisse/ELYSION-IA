@@ -99,7 +99,7 @@ def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Dep
             db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="chat.error", resource=cid,
                             detail={"err": str(e)}))
             db.commit()
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Moteur IA indisponible")
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"Moteur IA indisponible : {e}")
         if hits:
             answer, sources = finalize(answer, hits, docs)
         if general:

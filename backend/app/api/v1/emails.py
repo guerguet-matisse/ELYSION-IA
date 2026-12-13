@@ -111,7 +111,7 @@ def summarize(eid: str, db: Session = Depends(get_db), u: User = Depends(read), 
         out = ai.chat([ChatMessage("system", SYSTEM_SUM), ChatMessage("user", prompt)])
     except AIError as ex:
         audit.log(db, u.tenant_id, u.id, "chat.error", e.id, detail={"err": str(ex)}); db.commit()
-        raise HTTPException(503, "Moteur IA indisponible")
+        raise HTTPException(503, f"Moteur IA indisponible : {ex}")
     n = len(blocks)
     out = re.sub(r"\[(\d{1,2})\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= n else "", out)
     audit.log(db, u.tenant_id, u.id, "email.summarize", e.id, detail={"messages": [m.id for m, _ in blocks], "external": ai.is_external})
