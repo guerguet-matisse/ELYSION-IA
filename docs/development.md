@@ -73,6 +73,12 @@ Après connexion, créez le rôle « employe » (onglet Sécurité → Rôles �
 - **Reranking** (`services/search/rerank.py`) : cross-encoder ONNX via fastembed (`ELYSION_RERANK_MODEL`, par défaut `BAAI/bge-reranker-v2-m3-int8`, `ELYSION_RERANKER=none` pour désactiver) ; 18 candidats relus, `rag_top_k` conservés ; en cas d'échec, ordre initial (jamais bloquant).
 - **Démo** : `python -m app.cli seed-demo [nom]` (`app/demo.py`).
 
+## Version 1.4 — bases SQL
+- `connectors/sql/` (moteurs, connexion avec délais, description du schéma, lecture seule par moteur), `services/sqldata/guard.py` (contrôle des requêtes), `indexer.py` (lignes → fiches, ACL de la table), `analytics.py` (génération, exécution, source « données »).
+- API : `POST /data-sources/sql/test`, `POST /data-sources/sql`, `GET|PUT /data-sources/{id}/sql/tables`, `PUT /data-sources/{id}/secret` ; message : `data: auto|only|off`. Sources de réponse : `kind: "sql"`, `sql`, `columns`, `rows`.
+- Pilotes : pymssql (SQL Server), PyMySQL, psycopg ; sqlglot pour l'analyse et la traduction.
+- Limites : testé sur SQLite et sur un vrai PostgreSQL 16 ; **SQL Server et MySQL non testés contre un vrai serveur** (requêtes traduites et vérifiées hors ligne). TLS SQL Server dépendant de FreeTDS (pymssql). Qualité des requêtes limitée par le modèle (Qwen3 4B) : les questions complexes peuvent être refusées proprement plutôt que mal calculées ; ajoutez des descriptions de tables.
+
 ## Version 1.3
 - **Avis** : `PUT /conversations/{id}/messages/{mid}/feedback {rating: -1|0|1, comment}` (table `message_feedback`, migration 0004) ; `GET .../messages` renvoie `feedback` ; tableau de bord : `org.feedback`.
 - **Évaluation** : `services/evaluation.py`, `app/eval/demo.jsonl`, `python -m app.cli eval [fichier] [--tenant] [--no-llm] [--json]`. La limite de débit du chat est appliquée par les routes (plus dans `_prepare`).

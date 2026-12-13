@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Badge, Button, Card, ErrorBanner, PageTitle, Spinner, inputCls } from '../components/ui'
 import { api } from '../services/api'
 import type { AiStatus, DataSource, Health, Job } from '../types'
+import { SqlSourceForm } from '../components/SqlSourceForm'
 
 const M0 = { name: '', azure_tenant_id: '', client_id: '', client_secret: '', mailboxes: '', days: 90, extra_acl: '', allow_external: false }
 
@@ -54,6 +55,7 @@ export function Admin() {
   const [m, setM] = useState(M0)
   const [secretFor, setSecretFor] = useState<{ id: string; value: string } | null>(null)
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  const [editSql, setEditSql] = useState<string | null>(null)
 
   useEffect(() => { api.health().then(setHealth).catch(() => setHealth(null)) }, [])
   const load = useCallback(async () => {
@@ -96,14 +98,18 @@ export function Admin() {
         <ul className="mb-4 space-y-2">
           {sources.map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
-              <div className="min-w-0"><div className="font-medium">{s.name}</div><div className="truncate font-mono text-xs text-zinc-500">{s.kind === 'm365' ? `${s.config.mailboxes?.length ?? 0} boîte(s) · ${s.config.days} jours` : s.config.root}</div>
-                <div className="mt-1 flex flex-wrap gap-1">{s.kind === 'm365' && <Badge tone="ok">Microsoft 365</Badge>}{(s.kind === 'm365' ? s.config.extra_acl : s.config.acl)?.map((a) => <Badge key={a}>{a}</Badge>)}{s.config.allow_external && <Badge tone="warn">envoi externe autorisé</Badge>}</div>
+              <div className="min-w-0"><div className="font-medium">{s.name}</div><div className="truncate font-mono text-xs text-zinc-500">{s.kind === 'm365' ? `${s.config.mailboxes?.length ?? 0} boîte(s) · ${s.config.days} jours` : s.kind === 'sql' ? `${s.config.host}/${s.config.database} · ${s.config.tables?.length ?? 0} table(s)` : s.config.root}</div>
+                <div className="mt-1 flex flex-wrap gap-1">{s.kind === 'm365' && <Badge tone="ok">Microsoft 365</Badge>}{s.kind === 'sql' && <Badge tone="ok">Base SQL</Badge>}
+                  {s.kind === 'sql' && s.config.tables?.map((t) => <Badge key={t.alias}>{t.label} : {t.acl.join(', ')}</Badge>)}
+                  {(s.kind === 'm365' ? s.config.extra_acl : s.config.acl)?.map((a) => <Badge key={a}>{a}</Badge>)}{s.config.allow_external && <Badge tone="warn">envoi externe autorisé</Badge>}</div>
                 {secretFor?.id === s.id && (
                   <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); act(async () => { await api.setSourceSecret(s.id, secretFor.value); setSecretFor(null) }) }}>
-                    <input aria-label="Nouveau secret client" type="password" className={inputCls} placeholder="Nouveau secret client Azure" value={secretFor.value} onChange={(e) => setSecretFor({ id: s.id, value: e.target.value })} autoComplete="off" /><Button type="submit">OK</Button></form>)}</div>
+                    <input aria-label="Nouveau secret client" type="password" className={inputCls} placeholder={s.kind === 'sql' ? 'Nouveau mot de passe SQL' : 'Nouveau secret client Azure'} value={secretFor.value} onChange={(e) => setSecretFor({ id: s.id, value: e.target.value })} autoComplete="off" /><Button type="submit">OK</Button></form>)}
+                {editSql === s.id && <div className="mt-3"><SqlSourceForm source={s} onDone={() => { setEditSql(null); load() }} /></div>}</div>
               <div className="flex shrink-0 flex-wrap justify-end gap-1">
                 <Button variant="ghost" disabled={indexing === s.id} onClick={() => run(s.id)}>{indexing === s.id ? <Spinner label="Indexation…" /> : 'Indexer'}</Button>
-                {s.kind === 'm365' && <Button variant="ghost" onClick={() => setSecretFor({ id: s.id, value: '' })}>Secret</Button>}
+                {s.kind === 'sql' && <Button variant="ghost" onClick={() => setEditSql(editSql === s.id ? null : s.id)}>Tables</Button>}
+                {(s.kind === 'm365' || s.kind === 'sql') && <Button variant="ghost" onClick={() => setSecretFor({ id: s.id, value: '' })}>{s.kind === 'sql' ? 'Mot de passe' : 'Secret'}</Button>}
                 {confirmDel === s.id ? <Button variant="danger" onClick={() => { setConfirmDel(null); act(() => api.deleteSource(s.id)) }}>Confirmer la suppression</Button>
                   : <Button variant="danger" onClick={() => setConfirmDel(s.id)}>Supprimer</Button>}
               </div>
@@ -118,6 +124,11 @@ export function Admin() {
           <label className="flex items-center gap-2 text-xs text-zinc-500 sm:col-span-2"><input type="checkbox" checked={f.ext} onChange={(e) => setF({ ...f, ext: e.target.checked })} />Autoriser l’envoi des extraits à un fournisseur IA externe</label>
           <Button type="submit" className="sm:col-span-2">Ajouter la source</Button>
         </form>
+      </Card>
+      <Card>
+        <h2 className="mb-1 font-medium">Ajouter une base de données SQL</h2>
+        <p className="mb-3 text-xs text-zinc-500">SQL Server, MySQL / MariaDB ou PostgreSQL. Utilisez un compte en <b>lecture seule</b> : ELYSION n’écrit jamais, et chaque requête est vérifiée avant exécution. Le mot de passe est chiffré dans le coffre.</p>
+        <SqlSourceForm onDone={load} />
       </Card>
       <Card>
         <h2 className="mb-1 font-medium">Ajouter des boîtes Microsoft 365</h2>

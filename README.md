@@ -14,7 +14,7 @@
   <img alt="Hébergement" src="https://img.shields.io/badge/h%C3%A9bergement-sur%20vos%20serveurs-7c3aed">
   <img alt="IA" src="https://img.shields.io/badge/IA-locale%20(Ollama)-4f46e5">
   <img alt="Langue" src="https://img.shields.io/badge/langue-fran%C3%A7ais-0ea5e9">
-  <img alt="Statut" src="https://img.shields.io/badge/version-1.3-16a34a">
+  <img alt="Statut" src="https://img.shields.io/badge/version-1.4-16a34a">
 </p>
 
 ---
@@ -68,6 +68,7 @@ Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En
 - Réponses affichées **en temps réel**, au fil de l'écriture
 - **Joignez un fichier** (PDF, Word, Excel, photo de document…) et posez vos questions dessus : il reste privé, visible uniquement dans votre conversation
 - Historique des conversations, citations cliquables, visionneuse du passage source
+- **Bases de données SQL** (SQL Server, MySQL / MariaDB, PostgreSQL) : fiches consultables (« que dit la fiche du client Dupont ? ») et **questions chiffrées** (« combien de factures impayées en mars ? ») — requête vérifiée par le serveur, en lecture seule, montrée avec son résultat
 - **Avis 👍 / 👎** sur chaque réponse, avec remarque facultative, pour améliorer la qualité en continu
 
 **Documents**
@@ -197,6 +198,7 @@ Oui : une démonstration sur une entreprise fictive se lance en une commande, pu
 - ✅ **Version 1.0 (pilote)** : assistant sourcé, documents, e-mails Microsoft 365, sécurité et audit, Active Directory, interface, application Windows, déploiement Docker
 - ✅ **Version 1.1** : OCR des documents scannés, comparaison de versions, tableau de bord, réponses en temps réel
 - ✅ **Version 1.2** : fichiers joints à la conversation, reranking, mode démonstration
+- ✅ **Version 1.4** : connecteur bases SQL (fiches et questions chiffrées, droits par table et par rôle)
 - ✅ **Version 1.3** : avis sur les réponses et banc d'évaluation, connexion unique Microsoft, sauvegardes automatiques chiffrées et santé du système
 - 🔜 Connecteurs Exchange sur site et partages SMB natifs
 - 🔜 Double authentification

@@ -20,3 +20,6 @@ pypdfium2==5.15.2
 pillow==13.0.0
 python-multipart==0.0.34
 fastembed==0.9.1
+sqlglot==30.40.0
+PyMySQL==1.2.4
+pymssql==2.4.7

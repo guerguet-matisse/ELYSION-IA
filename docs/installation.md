@@ -93,3 +93,29 @@ ELYSION_OIDC_REDIRECT_URI=https://<votre-serveur>/api/v1/auth/oidc/callback
 # ELYSION_OIDC_DEFAULT_ROLE=employe
 ```
 Le bouton « Se connecter avec Microsoft » apparaît sur la page de connexion. À la première connexion, le compte ELYSION de même adresse est lié à l'identité Microsoft (identifiant immuable `oid`) ; les rôles restent gérés dans ELYSION. Seule l'authentification passe par Microsoft : aucun document ni e-mail n'est transmis.
+
+## Bases de données SQL (v1.4)
+ELYSION lit des tables de **SQL Server, MySQL / MariaDB ou PostgreSQL**, en plus des dossiers et e-mails, de deux façons (réglables table par table) :
+- **Fiches** : chaque ligne devient une fiche consultable par la recherche et citée dans les réponses (« Que dit la fiche du client Dupont ? »). Lancez « Indexer » sur la source pour (re)lire la base.
+- **Questions chiffrées** : l'IA écrit une requête, le **serveur la vérifie** (lecture seule, tables et colonnes autorisées pour l'utilisateur, fonctions autorisées, 200 lignes au plus) puis l'exécute ; la réponse cite le résultat, et la requête est visible en cliquant sur la source. Mode **Données** dans l'assistant, ou automatique en mode Auto/Documents pour les questions du type « combien, total, moyenne, classement… ».
+
+**1. Créez un compte en lecture seule** (obligatoire en pratique : c'est la première barrière) :
+```sql
+-- SQL Server
+CREATE LOGIN elysion_ro WITH PASSWORD = '<mot de passe fort>';
+USE erp; CREATE USER elysion_ro FOR LOGIN elysion_ro;
+GRANT SELECT ON dbo.factures TO elysion_ro;  -- une ligne par table utile (ou ALTER ROLE db_datareader ADD MEMBER elysion_ro)
+-- MySQL / MariaDB
+CREATE USER 'elysion_ro'@'%' IDENTIFIED BY '<mot de passe fort>';
+GRANT SELECT ON erp.factures TO 'elysion_ro'@'%';
+-- PostgreSQL
+CREATE ROLE elysion_ro LOGIN PASSWORD '<mot de passe fort>';
+GRANT CONNECT ON DATABASE erp TO elysion_ro; GRANT USAGE ON SCHEMA public TO elysion_ro;
+GRANT SELECT ON public.factures TO elysion_ro;
+ALTER ROLE elysion_ro SET default_transaction_read_only = on;
+```
+**2. Réseau** : le conteneur `backend` doit joindre le serveur de base (nom ou adresse IP du réseau local). Base installée sur le même PC Windows : serveur `host.docker.internal`. SQL Server : activez TCP/IP (port 1433) dans *SQL Server Configuration Manager* et ouvrez le pare-feu.
+
+**3. Administration → Ajouter une base de données SQL** : moteur, serveur, base, compte → « Tester la connexion et lister les tables » → cochez les tables, puis pour chacune : libellé, **accès** (`role:compta, role:admin`, ou `tenant:*` pour tous), colonnes autorisées (IBAN, mots de passe, salaires… décochés d'office), colonne identifiant (requise pour les fiches), description pour l'IA → « Ajouter la base » → « Indexer ». Bouton « Tables » pour modifier, « Mot de passe » pour le changer.
+
+Le mot de passe est chiffré dans le coffre (`ELYSION_VAULT_KEYS` requis). Une colonne non cochée n'est **jamais lue**. Chaque requête est tracée dans le journal d'audit (`data.query`, `data.query_refused`).

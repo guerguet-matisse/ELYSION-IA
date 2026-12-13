@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Badge, ErrorBanner, Icon, Logo } from '../components/ui'
 import { DocViewer } from '../components/DocViewer'
+import { SqlViewer } from '../components/SqlViewer'
 import { RichText } from '../components/RichText'
 import { useAuth } from '../hooks/useAuth'
 import { api } from '../services/api'
 import type { ChatFile, Conversation, Message, Source } from '../types'
 
-type Mode = 'auto' | 'docs' | 'general'
+type Mode = 'auto' | 'docs' | 'data' | 'general'
 const MODES: { id: Mode; label: string; hint: string }[] = [
   { id: 'auto', label: 'Auto', hint: 'Vos documents d’abord, sinon culture générale (signalée)' },
   { id: 'docs', label: 'Documents', hint: 'Uniquement vos documents, toujours sourcé' },
+  { id: 'data', label: 'Données', hint: 'Chiffres calculés dans vos bases SQL : requête vérifiée, en lecture seule' },
   { id: 'general', label: 'Général', hint: 'Assistant généraliste, sans documents' },
 ]
 const SUGGESTIONS = [
@@ -159,7 +161,7 @@ export function Chat() {
         if (!started) { started = true; setMessages((m) => [...m, live]) }
         live.content += t
         setMessages((m) => m.map((x) => (x.id === 'live' ? { ...live } : x)))
-      })
+      }, mode === 'data' ? 'only' : mode === 'general' ? 'off' : 'auto')
       setMessages((m) => [...m.filter((x) => x.id !== 'live'), answer])  // version finale : citations nettoyées, sources
       refresh()
     } catch (e) {
@@ -257,7 +259,8 @@ export function Chat() {
           </div>
         </div>
       </div>
-      {viewer && <DocViewer documentId={viewer.document_id} title={viewer.title} path={viewer.path} highlight={viewer.position} onClose={() => setViewer(null)} />}
+      {viewer?.kind === 'sql' && <SqlViewer s={viewer} onClose={() => setViewer(null)} />}
+      {viewer && viewer.kind !== 'sql' && <DocViewer documentId={viewer.document_id} title={viewer.title} path={viewer.path} highlight={viewer.position} onClose={() => setViewer(null)} />}
     </div>
   )
 }

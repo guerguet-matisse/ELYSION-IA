@@ -23,6 +23,9 @@ from app.services.documents.uploads import MAX_BYTES, add_file, conversation_fil
 from app.services.search.retrieval import Hit, hybrid_search
 from app.services.search.text import is_small_talk
 from app.services.ai.registry import get_provider
+from app.connectors.sql import engine_factory
+from app.security.vault import get_vault
+from app.services.sqldata.analytics import SqlAnswerError, allowed_tables, run_question, wants_numbers
 
 router = APIRouter(prefix="/conversations", tags=["chat"])
 SYSTEM = ("Tu es ELYSION, l'assistant IA privé de l'entreprise : tu retrouves et résumes ses documents et e-mails en citant tes sources. "
@@ -148,7 +151,26 @@ class Turn:
     provider: str | None = None
 
 
-def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, emb, s: Settings, rr=None) -> Turn:
+def _sql(t: "Turn", body: MessageIn, db: Session, u: User, ai: ChatProvider, sqlf, vault) -> str | None:
+    """Question chiffrée sur une base SQL. Les tables proposées au modèle sont déjà filtrées par les droits ;
+    avec un fournisseur IA externe, seules les sources explicitement autorisées sont utilisées (schéma compris)."""
+    allowed = [a for a in allowed_tables(db, u) if not ai.is_external or a.source.config.get("allow_external")]
+    if not allowed:
+        return "aucune table de données ne vous est accessible"
+    try:
+        doc, res, used = run_question(db, u, body.content, ai, sqlf, vault, allowed)
+    except SqlAnswerError as e:
+        db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="data.query_refused", resource=t.cid, detail={"reason": str(e)[:300]}))
+        return str(e)
+    db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="data.query", resource=doc.data_source_id,
+                    detail={"tables": sorted(used), "sql": doc.extra["sql"][:2000], "rows": doc.extra["row_count"]}))
+    t.docs[doc.id] = doc
+    t.hits.insert(0, Hit(doc.id, doc.id, 0, res))
+    return None
+
+
+def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, emb, s: Settings, rr=None,
+             sqlf=None, vault=None) -> Turn:
     """Tout ce qui précède l'appel au modèle : droits, recherche (ACL avant lecture), budget de contexte."""
     c = _conv(db, u, cid)
     hist = db.scalars(select(Message).where(Message.conversation_id == cid).order_by(Message.created_at.desc(),
@@ -167,7 +189,15 @@ def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, 
             t.docs.update(ids)
         t.hits = sorted(fh, key=lambda h: (h.document_id, h.position))
         use_docs = True
-    if use_docs and body.use_documents:
+    sql_err = None
+    if not small and sqlf is not None and (body.data == "only" or (body.data == "auto" and body.use_documents and wants_numbers(body.content))):
+        sql_err = _sql(t, body, db, u, ai, sqlf, vault)
+        use_docs = use_docs or not sql_err
+    if body.data == "only":
+        if sql_err:
+            t.immediate = f"Je n’ai pas pu répondre à partir des données : {sql_err}."
+            return t
+    elif use_docs and body.use_documents:
         ch, deg, cdocs = hybrid_search(db, u, body.content, emb, s.rag_top_k, s.rag_min_cosine, rr,
                                        s.rerank_candidates, s.rerank_min_score, conversation_id=cid)
         seen = {h.chunk_id for h in t.hits}
@@ -228,9 +258,9 @@ def _finish(t: Turn, raw: str | None, db: Session, tenant_id: str, user_id: str,
 @router.post("/{cid}/messages", response_model=MessageOut)
 def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
          ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
-         s: Settings = Depends(get_settings), rr=Depends(get_reranker)):
+         s: Settings = Depends(get_settings), rr=Depends(get_reranker), sqlf=Depends(engine_factory), vault=Depends(get_vault)):
     enforce(f"chat:{u.id}", s.chat_rate_per_min)  # le LLM local est la ressource rare
-    t = _prepare(cid, body, db, u, ai, emb, s, rr)
+    t = _prepare(cid, body, db, u, ai, emb, s, rr, sqlf, vault)
     raw = None
     if t.msgs is not None:
         try:
@@ -247,11 +277,11 @@ def _sse(event: str, data) -> str:
 @router.post("/{cid}/messages/stream")
 def send_stream(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
                 ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
-                s: Settings = Depends(get_settings), rr=Depends(get_reranker)):
+                s: Settings = Depends(get_settings), rr=Depends(get_reranker), sqlf=Depends(engine_factory), vault=Depends(get_vault)):
     """Même traitement que /messages, mais la réponse arrive au fil de l'eau (Server-Sent Events).
     Événements : « delta » (texte), « done » (message final enregistré, citations nettoyées), « error »."""
     enforce(f"chat:{u.id}", s.chat_rate_per_min)
-    t = _prepare(cid, body, db, u, ai, emb, s, rr)  # droits / limites / 404 / 413 : erreurs HTTP normales, avant le flux
+    t = _prepare(cid, body, db, u, ai, emb, s, rr, sqlf, vault)  # droits / limites / 404 / 413 : erreurs HTTP normales, avant le flux
     bind, tenant_id, user_id = db.get_bind(), u.tenant_id, u.id
 
     def gen():

@@ -40,5 +40,5 @@ def finalize(answer: str, hits, docs):
     for i in chosen:
         h = hits[i - 1]; d = docs[h.document_id]
         src.append({"n": i, "document_id": d.id, "title": d.title, "path": d.path, "position": h.position,
-                    "excerpt": h.content[:300], "cited": i in cited})
+                    "excerpt": h.content[:300], "cited": i in cited, **(getattr(d, "extra", None) or {})})
     return clean, src

@@ -1,4 +1,4 @@
-import type { Health, AdminUser, ChatFile, Comparison, Dashboard, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
+import type { Health, AdminUser, ChatFile, Comparison, Dashboard, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User, SqlConn, SqlTableConf, SqlTableIn, SqlTableInfo } from '../types'
 
 const BASE = '/api/v1'
 const CSRF = { 'X-Requested-With': 'elysion' }
@@ -106,8 +106,12 @@ export const api = {
   files: (cid: string) => request<ChatFile[]>('GET', `/conversations/${cid}/files`),
   uploadFile: (cid: string, file: File) => { const f = new FormData(); f.append('file', file); return request<ChatFile>('POST', `/conversations/${cid}/files`, f) },
   deleteFile: (cid: string, fid: string) => request<void>('DELETE', `/conversations/${cid}/files/${fid}`),
-  sendStream: (id: string, content: string, use_documents: boolean, general_fallback: boolean, onDelta: (t: string) => void) =>
-    streamPost<Message>(`/conversations/${id}/messages/stream`, { content, use_documents, general_fallback }, onDelta),
+  sendStream: (id: string, content: string, use_documents: boolean, general_fallback: boolean, onDelta: (t: string) => void, data: 'auto' | 'only' | 'off' = 'auto') =>
+    streamPost<Message>(`/conversations/${id}/messages/stream`, { content, use_documents, general_fallback, data }, onDelta),
+  sqlTest: (c: SqlConn) => request<{ tables: SqlTableInfo[] }>('POST', '/data-sources/sql/test', c),
+  createSqlSource: (b: SqlConn & { name: string; tables: SqlTableIn[]; max_rows: number; allow_external: boolean }) => request<DataSource>('POST', '/data-sources/sql', b),
+  sqlTables: (id: string) => request<{ tables: SqlTableInfo[]; configured: SqlTableConf[] }>('GET', `/data-sources/${id}/sql/tables`),
+  setSqlTables: (id: string, tables: SqlTableIn[]) => request<DataSource>('PUT', `/data-sources/${id}/sql/tables`, tables),
   compare: (a: string, b: string, summarize = false) => request<Comparison>('POST', '/documents/compare', { a, b, summarize }),
   dashboard: () => request<Dashboard>('GET', '/dashboard'),
   emails: (p: Record<string, string | undefined>) => {

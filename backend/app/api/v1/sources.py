@@ -14,6 +14,8 @@ from app.security.vault import Vault, VaultError, get_vault
 from app.services.ai.embeddings import Embedder, get_embedder
 from app.services.documents.indexer import index_source
 from app.services.emails.indexer import index_mail_source
+from app.connectors.sql import Conn, SqlSourceError, engine_factory
+from app.services.sqldata.indexer import index_sql_source
 
 router = APIRouter(tags=["sources"])
 admin = require_perm("admin:*")
@@ -72,7 +74,7 @@ def create_m365(b: M365SourceIn, db: Session = Depends(get_db), u: User = Depend
 def set_secret(sid: str, b: SecretIn, db: Session = Depends(get_db), u: User = Depends(admin),
                vault: Vault | None = Depends(get_vault)):
     src = _src(db, u, sid)
-    if src.kind != "m365":
+    if src.kind not in ("m365", "sql"):
         raise HTTPException(400, "Cette source n'utilise pas de secret")
     src.secret_ref = _need_vault(vault).encrypt(b.client_secret)
     audit.log(db, u.tenant_id, u.id, "source.secret_update", src.name)  # jamais la valeur
@@ -101,7 +103,7 @@ def delete_source(sid: str, db: Session = Depends(get_db), u: User = Depends(adm
 @router.post("/data-sources/{sid}/index", response_model=JobOut)
 def run_index(sid: str, db: Session = Depends(get_db), u: User = Depends(admin), s: Settings = Depends(get_settings),
               emb: Embedder | None = Depends(get_embedder), vault: Vault | None = Depends(get_vault),
-              graph_factory=Depends(get_graph_factory)):
+              graph_factory=Depends(get_graph_factory), sql_factory=Depends(engine_factory)):
     src = _src(db, u, sid)
     max_bytes = s.max_file_mb * 1024 * 1024
     if src.kind == "upload":
@@ -121,6 +123,15 @@ def run_index(sid: str, db: Session = Depends(get_db), u: User = Depends(admin),
         except VaultError as e:
             raise HTTPException(400, str(e))
         job = index_mail_source(db, src, graph_factory(src, secret), max_bytes, s.mail_max_per_mailbox, emb, s.embed_batch)
+    elif src.kind == "sql":
+        try:
+            eng = sql_factory(Conn.from_config(src.config), _need_vault(vault).decrypt(src.secret_ref or ""))
+        except (VaultError, SqlSourceError) as e:
+            raise HTTPException(400, str(e))
+        try:
+            job = index_sql_source(db, src, eng, int(src.config.get("max_rows", 20000)), emb, s.embed_batch)
+        finally:
+            eng.dispose()
     else:
         job = index_source(db, src, max_bytes, emb, s.embed_batch)
     audit.log(db, u.tenant_id, u.id, "index.run", sid, detail={"status": job.status, **job.stats})

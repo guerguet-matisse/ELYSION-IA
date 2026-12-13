@@ -1,12 +1,20 @@
 export interface User { id: string; email: string; full_name: string; tenant_id: string; roles: string[]; permissions: string[] }
 export interface Conversation { id: string; title: string; created_at: string }
-export interface Source { n: number; document_id: string; title: string; path: string; position: number; excerpt: string; cited: boolean }
+export interface Source { n: number; document_id: string; title: string; path: string; position: number; excerpt: string; cited: boolean
+  kind?: 'sql'; sql?: string; columns?: string[]; rows?: string[][]; row_count?: number; ms?: number }
 export interface Message { id: string; role: 'user' | 'assistant' | 'system'; content: string; sources: Source[]; created_at: string; feedback?: number | null }
 export interface DocumentItem { id: string; data_source_id: string; path: string; title: string; mime_type: string; index_state: string; meta: { error?: string; chunks?: number; kind?: string }; source_modified_at: string | null }
 export interface Chunk { position: number; content: string }
 export interface SearchHit { document_id: string; title: string; path: string; position: number; excerpt: string; cos: number | null; lex: number | null; score: number }
 export interface SearchResponse { degraded: boolean; hits: SearchHit[] }
-export interface DataSource { id: string; name: string; kind: string; config: { root?: string; acl?: string[]; allow_external?: boolean; azure_tenant_id?: string; client_id?: string; mailboxes?: string[]; days?: number; extra_acl?: string[] }; is_active: boolean }
+export interface DataSource { id: string; name: string; kind: string; config: { root?: string; acl?: string[]; allow_external?: boolean; azure_tenant_id?: string; client_id?: string; mailboxes?: string[]; days?: number; extra_acl?: string[]
+  dialect?: SqlDialect; host?: string; port?: number | null; database?: string; username?: string; ssl?: boolean; max_rows?: number; tables?: SqlTableConf[] }; is_active: boolean }
+export type SqlDialect = 'mssql' | 'mysql' | 'postgresql'
+export interface SqlColumn { name: string; type: string }
+export interface SqlTableInfo { name: string; columns: SqlColumn[]; key: string | null }
+export interface SqlTableIn { name: string; label: string; description: string; columns: string[]; key: string | null; title_column: string | null; acl: string[]; index: boolean; analytics: boolean }
+export interface SqlTableConf extends SqlTableIn { alias: string; types: Record<string, string> }
+export interface SqlConn { dialect: SqlDialect; host: string; port: number | null; database: string; username: string; password: string; ssl: boolean }
 export interface Job { id: string; data_source_id: string; status: string; stats: Record<string, number>; error: string | null; started_at: string | null; finished_at: string | null }
 export interface HealthCheck { id: string; label: string; level: 'ok' | 'warn' | 'error' | 'off'; detail: string }
 export interface Health { status: 'ok' | 'warn' | 'error'; checks: HealthCheck[]; checked_at: string

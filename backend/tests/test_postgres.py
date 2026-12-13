@@ -143,3 +143,30 @@ def test_backup_and_restore_roundtrip_with_real_pg_tools(tmp_path, monkeypatch):
         assert q("select version_num from alembic_version") == "0004" and q("select elysion_unaccent('Procédure')") == "Procedure"
         assert q("select count(*) from pg_indexes where indexname in ('ix_chunks_emb','ix_chunks_fts_unaccent')") == 2
     dst.dispose(); drop_db("elysion_bk_src"); drop_db("elysion_bk_dst")
+
+
+def test_sql_connector_on_real_postgres():
+    """Base « client » PostgreSQL réelle : description, requête contrôlée, transaction en lecture seule."""
+    from sqlalchemy import create_engine, text
+    from app.connectors.sql import describe, read_only
+    from app.services.sqldata.guard import check
+    url = fresh_db("elysion_erp_client")
+    eng = create_engine(url)
+    with eng.begin() as c:
+        c.execute(text("DROP SCHEMA IF EXISTS erp CASCADE; CREATE SCHEMA erp; "
+                       "CREATE TABLE erp.factures (id int primary key, montant numeric, statut text, iban text); "
+                       "INSERT INTO erp.factures VALUES (1, 100, 'impayée', 'X'), (2, 50, 'payée', 'Y'), (3, 25, 'impayée', 'Z')"))
+    t = {x["name"]: x for x in describe(eng)}
+    assert t["erp.factures"]["key"] == "id"
+    sql, _ = check("select statut, sum(montant) total from factures group by statut order by total desc",
+                   {"factures": ["id", "montant", "statut"]}, "postgresql", 200, {"factures": ("erp", "factures")})
+    with eng.connect() as c:
+        read_only(c)
+        assert [tuple(r) for r in c.execute(text(sql))] == [("impayée", 125), ("payée", 50)]
+        c.rollback()
+    with eng.connect() as c:
+        read_only(c)
+        with pytest.raises(Exception, match="read-only"):
+            c.execute(text("DELETE FROM erp.factures"))
+    eng.dispose()
+    drop_db("elysion_erp_client")
