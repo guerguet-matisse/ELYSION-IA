@@ -4,17 +4,17 @@ const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(' ')
 
 export function Button({ variant = 'primary', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' }) {
   const v = {
-    primary: 'bg-indigo-600 text-white hover:bg-indigo-500 disabled:hover:bg-indigo-600',
-    ghost: 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800',
+    primary: 'bg-zinc-900 text-white shadow-sm hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200',
+    ghost: 'border border-zinc-200 bg-white text-zinc-700 shadow-sm hover:bg-zinc-50 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10',
     danger: 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950',
   }[variant]
-  return <button {...p} className={cx('inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50', v, className)} />
+  return <button {...p} className={cx('inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50', v, className)} />
 }
 
-export const inputCls = 'w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm outline-none transition placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-800 dark:bg-zinc-900'
+export const inputCls = 'w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm outline-none transition placeholder:text-zinc-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 dark:border-white/10 dark:bg-white/5'
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900', className)}>{children}</div>
+  return <div className={cx('rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,.04)] dark:border-white/10 dark:bg-white/[.03]', className)}>{children}</div>
 }
 
 const tones = {
@@ -32,7 +32,7 @@ export const ErrorBanner = ({ message }: { message: string | null }) =>
 
 export const Spinner = ({ label }: { label?: string }) => (
   <span className="inline-flex items-center gap-2 text-sm text-zinc-500">
-    <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-indigo-600" />{label}
+    <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-violet-600" />{label}
   </span>
 )
 
@@ -57,4 +57,24 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 
 export const PageTitle = ({ title, hint }: { title: string; hint?: string }) => (
   <div className="mb-5"><h1 className="text-xl font-semibold tracking-tight">{title}</h1>{hint && <p className="mt-1 text-sm text-zinc-500">{hint}</p>}</div>
+)
+
+/** Monogramme ELYSION (SVG inline : aucune ressource externe, compatible CSP). */
+export const Logo = ({ size = 28 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+    <defs><linearGradient id="ely-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#8b5cf6" /><stop offset="1" stopColor="#4f46e5" /></linearGradient></defs>
+    <rect width="32" height="32" rx="9" fill="url(#ely-g)" />
+    <path d="M11 9.5h10M11 16h8M11 22.5h10M11 9.5v13" stroke="white" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+  </svg>
+)
+
+const P: Record<string, string> = {
+  chat: 'M4 5h16v10H8l-4 4z', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4.3-4.3', doc: 'M7 3h7l5 5v13H7zM14 3v5h5',
+  mail: 'M3 6h18v12H3zm0 0 9 7 9-7', admin: 'M4 7h16M4 12h16M4 17h10', lock: 'M6 11h12v9H6zm3 0V8a3 3 0 0 1 6 0v3',
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2',
+  plus: 'M12 5v14M5 12h14', send: 'M5 12h14m-6-6 6 6-6 6', copy: 'M9 9h11v11H9zM5 15V4h11', logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  trash: 'M5 7h14M10 7V4h4v3m-7 0 1 13h8l1-13',
+}
+export const Icon = ({ name, className = 'size-4' }: { name: keyof typeof P | string; className?: string }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[name]} /></svg>
 )

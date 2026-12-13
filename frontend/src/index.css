@@ -1,5 +1,14 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
-:root { font-family: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif; }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.fade-in { animation: fadeIn .18s ease-out; }
+:root { font-family: "Inter var", "Inter", "Segoe UI Variable Text", "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, sans-serif;
+  font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
+body { background: #fbfbfc; }
+.dark body { background: #0b0b0f; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fade-in { animation: fadeIn .22s cubic-bezier(.2,.7,.2,1); }
+@keyframes blink { 0%, 80%, 100% { opacity: .25 } 40% { opacity: 1 } }
+.dot { animation: blink 1.2s infinite both; }
+.dot:nth-child(2) { animation-delay: .15s } .dot:nth-child(3) { animation-delay: .3s }
+.ely-glow { background: radial-gradient(600px 300px at 50% -10%, rgba(139,92,246,.16), transparent 70%); }
+.dark .ely-glow { background: radial-gradient(600px 300px at 50% -10%, rgba(139,92,246,.22), transparent 70%); }
+*::-webkit-scrollbar { width: 10px; height: 10px } *::-webkit-scrollbar-thumb { background: rgba(120,120,130,.25); border-radius: 10px; border: 3px solid transparent; background-clip: content-box }

@@ -180,3 +180,21 @@ def test_external_provider_needs_source_opt_in(env, db):
     s = db.get(DataSource, sid); s.config = {**s.config, "allow_external": True}; db.commit()
     r = ask(env, h, "contrat Dupont").json()
     assert r["sources"] and len(env.llm.seen) == 1
+
+
+def test_auto_mode_general_fallback(env, db):
+    h = tok(env); index(env, h, acl=["role:compta"])
+    add_user(db, "e@acme.fr", "employe", ["chat:use", "docs:read"]); he = tok(env, "e@acme.fr")
+    env.llm.answer = "Paris est la capitale de la France."
+    r = ask(env, he, "Quelle est la capitale de la France ?", general_fallback=True).json()
+    assert r["content"].startswith("ℹ️ Aucun document") and r["content"].endswith("Paris est la capitale de la France.") and r["sources"] == []
+    sent = env.llm.seen[-1]
+    assert "connaissances générales" in sent[0].content and not any("Sources :" in m.content for m in sent)
+    # même en mode Auto, un document non autorisé ne part jamais vers le modèle
+    ask(env, he, "Retrouve le contrat de Dupont", general_fallback=True)
+    assert all("Clause de confidentialité" not in m.content for call in env.llm.seen for m in call)
+    # avec un document pertinent et autorisé, Auto reste une réponse sourcée, sans mention « culture générale »
+    env.llm.answer = "Le contrat est signé [1]."
+    add_user(db, "c@acme.fr", "compta", ["chat:use", "docs:read"])
+    r = ask(env, tok(env, "c@acme.fr"), "Retrouve le contrat de Dupont", general_fallback=True).json()
+    assert r["content"] == "Le contrat est signé [1]." and r["sources"][0]["path"] == "contrat_dupont.txt"

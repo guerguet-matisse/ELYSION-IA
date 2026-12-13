@@ -50,8 +50,8 @@ describe('assistant', () => {
     })
     renderApp('/')
     await userEvent.type(await screen.findByLabelText('Message'), 'Où est le contrat Dupont ?{Enter}')
-    expect(await screen.findByText('Le contrat est signé [1].')).toBeInTheDocument()
-    expect(calls.find((c) => c.url.endsWith('/messages'))!.body).toEqual({ content: 'Où est le contrat Dupont ?', use_documents: true })
+    expect(await screen.findByText(/Le contrat est signé/)).toBeInTheDocument()
+    expect(calls.find((c) => c.url.endsWith('/messages'))!.body).toEqual({ content: 'Où est le contrat Dupont ?', use_documents: true, general_fallback: true })
     expect(screen.getByText('non cité')).toBeInTheDocument()
     await userEvent.click(screen.getByText('contrat_dupont'))
     const dlg = await screen.findByRole('dialog')
@@ -74,7 +74,7 @@ describe('assistant', () => {
     expect(screen.queryByText('Bonjour', { selector: 'div' })).not.toBeInTheDocument()
   })
 
-  it('décocher « mes documents » envoie use_documents=false', async () => {
+  it('mode Général : use_documents=false', async () => {
     setToken('tok')
     const calls = mockBackend({
       'GET /auth/me': () => ({ json: ME }), 'GET /conversations': () => ({ json: [] }),
@@ -82,10 +82,10 @@ describe('assistant', () => {
       'POST /conversations/c1/messages': () => ({ json: { ...answer, sources: [] } }),
     })
     renderApp('/')
-    await userEvent.click(await screen.findByLabelText(/Répondre à partir de mes documents/))
+    await userEvent.click(await screen.findByRole('radio', { name: 'Général' }))
     await userEvent.type(screen.getByLabelText('Message'), 'salut{Enter}')
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/messages'))).toBe(true))
-    expect(calls.find((c) => c.url.endsWith('/messages'))!.body.use_documents).toBe(false)
+    expect(calls.find((c) => c.url.endsWith('/messages'))!.body).toMatchObject({ use_documents: false, general_fallback: false })
   })
 })
 
@@ -113,5 +113,51 @@ describe('droits', () => {
     expect(screen.getByText(/embeddings : bge-m3 \(absent/)).toBeInTheDocument()
     await userEvent.click(await screen.findByRole('button', { name: 'Indexer' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/s1/index'))).toBe(true))
+  })
+})
+
+
+describe('assistant : accueil, modes et rendu', () => {
+  const base = { 'GET /auth/me': () => ({ json: ME }), 'GET /conversations': () => ({ json: [] }) }
+
+  it('accueil avec présentation et suggestion cliquable ; mode Documents strict', async () => {
+    setToken('tok')
+    const calls = mockBackend({ ...base, 'POST /conversations': () => ({ json: { id: 'c1', title: 't', created_at: 'x' } }),
+      'POST /conversations/c1/messages': () => ({ json: { id: 'm', role: 'assistant', content: 'ok', sources: [], created_at: 'x' } }) })
+    renderApp('/')
+    expect(await screen.findByText(/je suis ELYSION/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'Documents' }))
+    await userEvent.click(screen.getByText('Trouver une facture'))
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/messages'))?.body).toEqual({ content: 'Dans quel dossier se trouve la facture de septembre ?', use_documents: true, general_fallback: false }))
+  })
+
+  it('réponse de culture générale signalée ; citation [n] cliquable ouvre la source', async () => {
+    setToken('tok')
+    let n = 0
+    mockBackend({ ...base, 'POST /conversations': () => ({ json: { id: 'c1', title: 't', created_at: 'x' } }),
+      'POST /conversations/c1/messages': () => ({ json: n++ === 0
+        ? { id: 'm1', role: 'assistant', content: "ℹ️ Aucun document de l'entreprise ne correspond : réponse de culture générale, à vérifier.\n\nParis est la **capitale**.", sources: [], created_at: 'x' }
+        : { id: 'm2', role: 'assistant', content: 'Voir la procédure [1].\n- étape une\n- étape deux', created_at: 'x',
+            sources: [{ n: 1, document_id: 'd1', title: 'procedure', path: 'procedure.txt', position: 0, excerpt: 'x', cited: true }] } }),
+      'GET /documents/d1/chunks': () => ({ json: [{ position: 0, content: 'Graisser les axes.' }] }) })
+    renderApp('/')
+    await userEvent.type(await screen.findByLabelText('Message'), 'capitale ?{Enter}')
+    expect(await screen.findByText(/Culture générale/)).toBeInTheDocument()
+    expect(screen.getByText('capitale', { selector: 'strong' })).toBeInTheDocument()
+    expect(screen.queryByText(/ℹ️/)).not.toBeInTheDocument()  // marqueur technique masqué
+    await userEvent.type(screen.getByLabelText('Message'), 'procédure ?{Enter}')
+    expect(await screen.findByText('étape deux', { selector: 'li' })).toBeInTheDocument()
+    await userEvent.click(screen.getByTitle('Source 1'))
+    expect(await screen.findByText('Graisser les axes.')).toBeInTheDocument()
+  })
+
+  it('le rendu ne fabrique jamais de HTML à partir du texte du modèle', async () => {
+    setToken('tok')
+    mockBackend({ ...base, 'POST /conversations': () => ({ json: { id: 'c1', title: 't', created_at: 'x' } }),
+      'POST /conversations/c1/messages': () => ({ json: { id: 'm', role: 'assistant', content: '<img src=x onerror="alert(1)"> **ok**', sources: [], created_at: 'x' } }) })
+    const { container } = renderApp('/')
+    await userEvent.type(await screen.findByLabelText('Message'), 'x{Enter}')
+    await screen.findByText('ok', { selector: 'strong' })
+    expect(container.querySelector('img')).toBeNull()
   })
 })

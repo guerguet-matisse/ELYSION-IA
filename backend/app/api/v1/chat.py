@@ -21,6 +21,11 @@ SYSTEM = ("Tu es ELYSION, l'assistant IA privé de l'entreprise : tu retrouves e
           "Réponds en français, de façon concise, directement, sans exposer ton raisonnement. "
           "Aucun document n'accompagne ce message : n'invente jamais de document, d'e-mail ou de fait ; "
           "dis-le si tu ne sais pas.")
+SYSTEM_GENERAL = ("Tu es ELYSION, l'assistant IA privé de l'entreprise. Réponds en français, clairement et directement, "
+                  "sans exposer ton raisonnement, avec tes connaissances générales. Tu n'as reçu aucun document de "
+                  "l'entreprise pour cette question : n'en cite aucun et n'invente aucun fait sur l'entreprise. "
+                  "Si tu n'es pas sûr d'une information, dis-le.")
+GENERAL_NOTE = "ℹ️ Aucun document de l'entreprise ne correspond : réponse de culture générale, à vérifier.\n\n"
 HISTORY = 20
 
 
@@ -71,11 +76,14 @@ def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Dep
     if use_docs:  # ACL appliquées dans hybrid_search, avant toute lecture de contenu
         hits, degraded, docs = hybrid_search(db, u, body.content, emb, s.rag_top_k, s.rag_min_cosine)
         hits = provider_filter(db, hits, docs, ai.is_external)
+    general = False
+    if use_docs and not hits and body.general_fallback:  # mode « Auto » : réponse générale, sans aucun document
+        use_docs, general = False, True
     if use_docs and not hits:  # rien de pertinent et autorisé : le modèle n'est pas appelé
         answer = NO_RESULT + (" (recherche sémantique indisponible)" if degraded else "")
         provider = None
     else:
-        system = SYSTEM_RAG if use_docs else SYSTEM
+        system = SYSTEM_RAG if use_docs else (SYSTEM_GENERAL if general or not body.use_documents else SYSTEM)
         try:
             hist, hits = fit_prompt(system, hist, body.content, hits, docs, s.llm_context_tokens, s.llm_reserve_tokens)
         except PromptTooLong as e:
@@ -94,6 +102,8 @@ def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Dep
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Moteur IA indisponible")
         if hits:
             answer, sources = finalize(answer, hits, docs)
+        if general:
+            answer = GENERAL_NOTE + answer
     t0 = datetime.now(timezone.utc)
     if prev_t is not None:
         prev_t = prev_t.replace(tzinfo=timezone.utc) if prev_t.tzinfo is None else prev_t

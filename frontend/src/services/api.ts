@@ -91,8 +91,8 @@ export const api = {
   createConversation: () => request<Conversation>('POST', '/conversations'),
   deleteConversation: (id: string) => request<void>('DELETE', `/conversations/${id}`),
   messages: (id: string) => request<Message[]>('GET', `/conversations/${id}/messages`),
-  send: (id: string, content: string, use_documents: boolean) =>
-    request<Message>('POST', `/conversations/${id}/messages`, { content, use_documents }),
+  send: (id: string, content: string, use_documents: boolean, general_fallback = false) =>
+    request<Message>('POST', `/conversations/${id}/messages`, { content, use_documents, general_fallback }),
   search: (q: string) => request<SearchResponse>('GET', `/search?q=${encodeURIComponent(q)}&limit=10`),
   documents: () => request<DocumentItem[]>('GET', '/documents'),
   chunks: (id: string) => request<Chunk[]>('GET', `/documents/${id}/chunks`),
