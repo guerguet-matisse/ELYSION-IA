@@ -73,6 +73,11 @@ Après connexion, créez le rôle « employe » (onglet Sécurité → Rôles �
 - **Reranking** (`services/search/rerank.py`) : cross-encoder ONNX via fastembed (`ELYSION_RERANK_MODEL`, par défaut `BAAI/bge-reranker-v2-m3-int8`, `ELYSION_RERANKER=none` pour désactiver) ; 18 candidats relus, `rag_top_k` conservés ; en cas d'échec, ordre initial (jamais bloquant).
 - **Démo** : `python -m app.cli seed-demo [nom]` (`app/demo.py`).
 
+## Version 1.5 — agent sur les PC
+- Serveur : table `devices` (migration 0005), `services/agent/hub.py` (attente longue asynchrone, une seule attente active par appareil, demandes en mémoire), `api/v1/devices.py` (`/devices/*`, `/admin/devices`, `/agent/pair|poll|results|stats`), `chat._local` (message : `local: true|false`).
+- Agent : `desktop/agent/` (Go, bibliothèque standard uniquement) — `folders*.go`, `extract.go`, `pdf.go` (lecteur PDF : objets, flux d'objets, polices composites + ToUnicode, Flate/ASCII85/ASCIIHex), `index.go` (BM25 local), `client.go` (association, épinglage), `agent.go` + `page.go` (page 127.0.0.1:47615). Lanceur : `ELYSION --agent`, `--agent-settings`.
+- Limites : testé sous Linux avec le même code (compilé aussi pour Windows et Mac, non exécuté sur ces systèmes ici) ; bout en bout réel : serveur + agent compilé + vrais fichiers. Lecteur PDF « au mieux » (PDF scannés ou polices sans table Unicode signalés illisibles) ; recherche locale par mots-clés (le reclassement sémantique du serveur s'applique ensuite) ; binaires Mac non signés par un compte développeur Apple (l'installeur retire la quarantaine) ; le relais exige un seul processus serveur (configuration livrée) ; après un redémarrage du serveur, les PC se reconnectent en moins d'une minute.
+
 ## Version 1.4 — bases SQL
 - `connectors/sql/` (moteurs, connexion avec délais, description du schéma, lecture seule par moteur), `services/sqldata/guard.py` (contrôle des requêtes), `indexer.py` (lignes → fiches, ACL de la table), `analytics.py` (génération, exécution, source « données »).
 - API : `POST /data-sources/sql/test`, `POST /data-sources/sql`, `GET|PUT /data-sources/{id}/sql/tables`, `PUT /data-sources/{id}/secret` ; message : `data: auto|only|off`. Sources de réponse : `kind: "sql"`, `sql`, `columns`, `rows`.

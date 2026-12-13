@@ -12,7 +12,8 @@ class ConversationOut(BaseModel):
 class MessageIn(BaseModel):
     content: str = Field(min_length=1, max_length=8000)
     use_documents: bool = True
-    data: Literal["auto", "only", "off"] = "auto"  # bases SQL : auto (questions chiffrées), uniquement, jamais
+    data: Literal["auto", "only", "off"] = "auto"
+    local: bool = True  # fichiers personnels de l'utilisateur sur ses PC (agent ELYSION en ligne)  # bases SQL : auto (questions chiffrées), uniquement, jamais
     general_fallback: bool = False  # aucun document pertinent → réponse de culture générale, signalée comme telle
 
 

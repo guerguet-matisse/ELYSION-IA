@@ -148,6 +148,22 @@ class MessageFeedback(TenantMixin, Base):
     comment: Mapped[str] = mapped_column(String(500), default="")
 
 
+class Device(TenantMixin, Base):
+    """PC d'un utilisateur portant l'agent ELYSION. Ses fichiers ne quittent le poste que sous forme de passages,
+    à la demande de SON propriétaire uniquement."""
+    __tablename__ = "devices"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100), default="")
+    os: Mapped[str] = mapped_column(String(20), default="")
+    pair_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    pair_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    paired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    stats: Mapped[dict] = mapped_column(JSON, default=dict)  # nombre de fichiers indexés, version (jamais de noms)
+
+
 class IndexingJob(TenantMixin, Base):
     __tablename__ = "indexing_jobs"
     data_source_id: Mapped[str] = mapped_column(ForeignKey("data_sources.id", ondelete="CASCADE"), index=True)

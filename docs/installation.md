@@ -119,3 +119,21 @@ ALTER ROLE elysion_ro SET default_transaction_read_only = on;
 **3. Administration → Ajouter une base de données SQL** : moteur, serveur, base, compte → « Tester la connexion et lister les tables » → cochez les tables, puis pour chacune : libellé, **accès** (`role:compta, role:admin`, ou `tenant:*` pour tous), colonnes autorisées (IBAN, mots de passe, salaires… décochés d'office), colonne identifiant (requise pour les fiches), description pour l'IA → « Ajouter la base » → « Indexer ». Bouton « Tables » pour modifier, « Mot de passe » pour le changer.
 
 Le mot de passe est chiffré dans le coffre (`ELYSION_VAULT_KEYS` requis). Une colonne non cochée n'est **jamais lue**. Chaque requête est tracée dans le journal d'audit (`data.query`, `data.query_refused`).
+
+## Agent ELYSION sur les PC (v1.5) — fichiers personnels
+Sur chaque poste, l'agent indexe **Documents, Bureau, Téléchargements** et les dossiers ajoutés par l'utilisateur (dans son profil uniquement ; jamais les dossiers système, d'applications, cachés, ni les liens). L'index reste sur le PC. Quand l'utilisateur pose une question, le serveur demande à **ses** PC en ligne les passages utiles (3,5 s maximum) : ils servent à la réponse puis sont oubliés (la source enregistrée ne garde que l'emplacement du fichier). Formats : TXT, MD, CSV, Word, Excel, PowerPoint, OpenDocument, PDF contenant du texte (pas d'OCR sur le poste).
+
+**Installation**
+- Windows : dossier `desktop` → `Installer.cmd` (raccourci bureau + agent au démarrage de session + menu Démarrer « Agent ELYSION - réglages »).
+- Mac : dossier `desktop/mac` → `Installer-Mac.command` (clic droit → Ouvrir la première fois) ; accepter l'accès aux dossiers demandé par macOS. Désinstallation : `Desinstaller-Mac.command`.
+
+**Association (par l'utilisateur)** : ELYSION → Paramètres → **Mes PC** → « Associer un PC » → code à 8 caractères (10 min, usage unique) → dans « Agent ELYSION - réglages » (http://127.0.0.1:47615) : adresse du serveur + code. Le PC apparaît « en ligne » ; un bouton **Mon PC** apparaît dans l'assistant (activé par défaut, désactivable).
+
+**Certificat auto-signé** : l'agent vérifie le certificat du serveur. S'il n'est pas reconnu par le système, il affiche son empreinte SHA-256 : l'utilisateur la compare à celle que vous lui donnez, puis l'approuve (l'agent n'acceptera ensuite que ce certificat). Pour obtenir l'empreinte sur le serveur :
+```powershell
+(Get-PfxCertificate .\certs\server.crt).GetCertHashString('SHA256')     # Windows
+openssl x509 -in certs/server.crt -noout -fingerprint -sha256 | tr -d ':'   # Linux / Mac
+```
+Plus simple : installez le certificat (ou celui de votre autorité interne) dans le magasin de confiance des postes.
+
+**Administration** : la carte « PC associés » liste les appareils (propriétaire, en ligne) et permet de les retirer ; elle ne montre jamais de contenu ni de recherche. Un compte désactivé coupe immédiatement ses PC.

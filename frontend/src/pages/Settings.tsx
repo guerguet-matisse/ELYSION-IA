@@ -3,6 +3,7 @@ import { Button, Card, ErrorBanner, PageTitle, inputCls } from '../components/ui
 import { api } from '../services/api'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../hooks/useTheme'
+import { DevicesCard } from '../components/DevicesCard'
 
 function PasswordCard() {
   const [cur, setCur] = useState(''); const [nw, setNw] = useState('')
@@ -31,6 +32,7 @@ export function Settings() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-6">
       <PageTitle title="Paramètres" />
+      <DevicesCard />
       <Card>
         <h2 className="mb-2 font-medium">Compte</h2>
         <dl className="grid grid-cols-[8rem_1fr] gap-y-1 text-sm"><dt className="text-zinc-500">E-mail</dt><dd>{user?.email}</dd><dt className="text-zinc-500">Rôles</dt><dd>{user?.roles.join(', ') || '—'}</dd></dl>

@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"elysion/desktop/agent"
 )
 
 const (
@@ -89,7 +91,36 @@ func openApp(base string) error {
 	return exec.Command("rundll32", "url.dll,FileProtocolHandler", base).Start() // navigateur par défaut
 }
 
+// ensureAgent : démarre l'agent de recherche locale en arrière-plan (sans fenêtre) s'il ne tourne pas déjà.
+func ensureAgent() {
+	if agentRunning() {
+		return
+	}
+	if self, err := os.Executable(); err == nil {
+		cmd := exec.Command(self, "--agent")
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | 0x00000008} // DETACHED_PROCESS
+		_ = cmd.Start()
+		for i := 0; i < 20 && !agentRunning(); i++ {
+			time.Sleep(150 * time.Millisecond)
+		}
+	}
+}
+
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--agent": // ouverture de session : agent seul
+			if err := runAgent(); err != nil && err != agent.ErrRunning {
+				msg("Agent ELYSION : "+err.Error(), mbOK|mbIconErr)
+			}
+			return
+		case "--agent-settings": // réglages de l'agent (dossiers, association)
+			ensureAgent()
+			_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", agentURL).Start()
+			return
+		}
+	}
+	ensureAgent()
 	dir := exeDir()
 	c := loadConfig(dir)
 	if !validURL(c.URL) {

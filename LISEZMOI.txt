@@ -1,17 +1,19 @@
-ELYSION - application de bureau (Windows 10/11)
+ELYSION — application de bureau et agent de recherche personnelle (v1.5)
 
-Installation (une fois par poste) :
-  1. Double-cliquez sur Installer.cmd
-  2. Indiquez l'adresse du serveur ELYSION fournie par votre administrateur
-     (ex. https://elysion.monentreprise.local)
-  3. Un raccourci « ELYSION » apparaît sur le bureau.
+WINDOWS
+  1. Double-cliquez sur Installer.cmd (l'adresse du serveur est demandée sur un poste employé).
+  2. Un raccourci ELYSION est créé sur le bureau ; l'agent démarre à chaque ouverture de session.
+  3. Associez ce PC : dans ELYSION, Paramètres > Mes PC > « Associer un PC », puis
+     menu Démarrer > ELYSION > « Agent ELYSION - réglages » : adresse du serveur + code.
 
-ELYSION s'ouvre dans sa propre fenêtre (via Microsoft Edge, déjà présent sur Windows).
-L'adresse du serveur se modifie dans %LOCALAPPDATA%\ELYSION\ELYSION.ini
+MAC (dossier « mac »)
+  1. Double-cliquez sur Installer-Mac.command (si macOS le bloque : clic droit > Ouvrir).
+  2. Acceptez l'accès aux dossiers Documents, Bureau et Téléchargements.
+  3. La page de réglages de l'agent s'ouvre : adresse du serveur + code (Paramètres > Mes PC).
 
-Poste serveur : copiez ce dossier « desktop » dans le dossier ELYSION (à côté de
-docker-compose.yml) puis lancez Installer.cmd : le raccourci proposera de démarrer
-le serveur s'il est arrêté.
-
-Note : Windows SmartScreen peut afficher un avertissement au premier lancement
-(application non signée) : « Informations complémentaires » puis « Exécuter quand même ».
+L'AGENT
+  - Lit Documents, Bureau, Téléchargements et les dossiers que vous ajoutez (jamais les dossiers système,
+    d'applications, cachés, ni les liens). Formats : TXT, MD, CSV, Word, Excel, PowerPoint, OpenDocument, PDF texte.
+  - L'index reste sur votre PC. Seuls les passages utiles à VOS questions sont transmis, puis oubliés.
+  - Réglages : http://127.0.0.1:47615 (accessible uniquement depuis ce PC).
+  - Certificat auto-signé : l'agent affiche l'empreinte du serveur ; comparez-la à celle de l'administrateur.

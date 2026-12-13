@@ -51,7 +51,7 @@ describe('assistant', () => {
     renderApp('/')
     await userEvent.type(await screen.findByLabelText('Message'), 'Où est le contrat Dupont ?{Enter}')
     expect(await screen.findByText(/Le contrat est signé/)).toBeInTheDocument()
-    expect(calls.find((c) => c.url.endsWith('/messages/stream'))!.body).toEqual({ content: 'Où est le contrat Dupont ?', use_documents: true, general_fallback: true, data: 'auto' })
+    expect(calls.find((c) => c.url.endsWith('/messages/stream'))!.body).toEqual({ content: 'Où est le contrat Dupont ?', use_documents: true, general_fallback: true, data: 'auto', local: true })
     expect(screen.getByText('non cité')).toBeInTheDocument()
     await userEvent.click(screen.getByText('contrat_dupont'))
     const dlg = await screen.findByRole('dialog')
@@ -128,7 +128,7 @@ describe('assistant : accueil, modes et rendu', () => {
     expect(await screen.findByText(/je suis ELYSION/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('radio', { name: 'Documents' }))
     await userEvent.click(screen.getByText('Trouver une facture'))
-    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/messages/stream'))?.body).toEqual({ content: 'Dans quel dossier se trouve la facture de septembre ?', use_documents: true, general_fallback: false, data: 'auto' }))
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/messages/stream'))?.body).toEqual({ content: 'Dans quel dossier se trouve la facture de septembre ?', use_documents: true, general_fallback: false, data: 'auto', local: true }))
   })
 
   it('réponse de culture générale signalée ; citation [n] cliquable ouvre la source', async () => {

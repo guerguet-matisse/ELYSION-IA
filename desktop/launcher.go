@@ -7,6 +7,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"net/http"
 	"net/url"
@@ -14,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"elysion/desktop/agent"
 )
 
 const defaultURL = "https://localhost"
@@ -85,3 +88,22 @@ func healthy(base string) bool {
 	return r.StatusCode == 200
 }
 
+
+// agentRunning : l'agent de ce PC répond-il sur 127.0.0.1 ?
+func agentRunning() bool {
+	cl := &http.Client{Timeout: 800 * time.Millisecond, Transport: &http.Transport{Proxy: nil}}
+	r, err := cl.Get("http://127.0.0.1:47615/health")
+	if err != nil {
+		return false
+	}
+	r.Body.Close()
+	return r.StatusCode == 200
+}
+
+// runAgent : mode « --agent » (lancé à l'ouverture de session, sans fenêtre).
+func runAgent() error {
+	a := agent.New(agent.Dir(), agent.DefaultPort)
+	return a.Run(context.Background())
+}
+
+const agentURL = "http://127.0.0.1:47615/"

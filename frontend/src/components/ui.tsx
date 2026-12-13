@@ -74,6 +74,7 @@ export const Logo = ({ size = 28 }: { size?: number }) => (
 )
 
 const P: Record<string, string> = {
+  pc: 'M3 5h18v11H3zM8 20h8M12 16v4',
   chat: 'M4 5h16v10H8l-4 4z', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4.3-4.3', doc: 'M7 3h7l5 5v13H7zM14 3v5h5',
   mail: 'M3 6h18v12H3zm0 0 9 7 9-7', admin: 'M4 7h16M4 12h16M4 17h10', lock: 'M6 11h12v9H6zm3 0V8a3 3 0 0 1 6 0v3',
   gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2',

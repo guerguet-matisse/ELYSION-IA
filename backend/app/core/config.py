@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     oidc_allowed_domains: list[str] = []  # ex. ["entreprise.fr"] ; vide = tous les domaines de l'annuaire
     oidc_auto_create: bool = False  # crée le compte à la 1re connexion (sinon : compte créé au préalable par l'admin)
     oidc_default_role: str = "employe"  # rôle des comptes créés automatiquement
+    local_search_timeout: float = 3.5  # attente maximale des PC (agent ELYSION), en secondes
+    local_top_k: int = 3
     backup_status_file: str = ""  # état écrit par le service de sauvegarde (Docker : /backup-state/status.json)
     backup_max_age_hours: int = 26  # au-delà : alerte « sauvegarde en retard »
     disk_min_free_gb: float = 5.0  # alerte espace disque

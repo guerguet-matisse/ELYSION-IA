@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { Badge, ErrorBanner, Icon, Logo } from '../components/ui'
 import { DocViewer } from '../components/DocViewer'
 import { SqlViewer } from '../components/SqlViewer'
+import { LocalViewer } from '../components/LocalViewer'
 import { RichText } from '../components/RichText'
 import { useAuth } from '../hooks/useAuth'
 import { api } from '../services/api'
@@ -114,6 +115,13 @@ export function Chat() {
   useEffect(() => { refresh() }, [refresh])
   useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: 'smooth' }) }, [messages, busy])
   useEffect(() => { try { localStorage.setItem('elysion_mode', mode) } catch { /* stockage indisponible */ } }, [mode])
+  const [pcOnline, setPcOnline] = useState(0)
+  const [usePc, setUsePc] = useState(() => { try { return localStorage.getItem('elysion_pc') !== 'off' } catch { return true } })
+  useEffect(() => {
+    const check = () => api.deviceStatus().then((r) => setPcOnline(r.online)).catch(() => setPcOnline(0))
+    check(); const t = setInterval(check, 30000); return () => clearInterval(t)
+  }, [])
+  useEffect(() => { try { localStorage.setItem('elysion_pc', usePc ? 'on' : 'off') } catch { /* stockage indisponible */ } }, [usePc])
   useEffect(() => { const t = input.current; if (t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px' } }, [text])
 
   async function open(id: string) {
@@ -161,7 +169,7 @@ export function Chat() {
         if (!started) { started = true; setMessages((m) => [...m, live]) }
         live.content += t
         setMessages((m) => m.map((x) => (x.id === 'live' ? { ...live } : x)))
-      }, mode === 'data' ? 'only' : mode === 'general' ? 'off' : 'auto')
+      }, mode === 'data' ? 'only' : mode === 'general' ? 'off' : 'auto', usePc)
       setMessages((m) => [...m.filter((x) => x.id !== 'live'), answer])  // version finale : citations nettoyées, sources
       refresh()
     } catch (e) {
@@ -245,6 +253,10 @@ export function Chat() {
                 <input ref={picker} type="file" multiple accept={ACCEPT} className="hidden" aria-label="Joindre un fichier" onChange={(e) => { attach(e.target.files); e.target.value = '' }} />
                 <button onClick={() => picker.current?.click()} title="Joindre un fichier (PDF, Word, Excel, image… 10 Mo max.)" aria-label="Joindre un fichier"
                   className="flex size-8 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/10 dark:hover:text-white"><Icon name="clip" /></button>
+                {pcOnline > 0 && mode !== 'general' && mode !== 'data' && (
+                  <button aria-pressed={usePc} onClick={() => setUsePc(!usePc)} title={usePc ? 'Cherche aussi dans vos fichiers personnels (sur votre PC, non conservés)' : 'Vos fichiers personnels ne sont pas consultés'}
+                    className={`flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium transition ${usePc ? 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300' : 'text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10'}`}>
+                    <Icon name="pc" className="size-4" />Mon PC</button>)}
                 <div role="radiogroup" aria-label="Mode de réponse" className="flex rounded-lg bg-zinc-100 p-0.5 dark:bg-white/5">
                   {MODES.map((x) => (
                     <button key={x.id} role="radio" aria-checked={mode === x.id} title={x.hint} onClick={() => setMode(x.id)}
@@ -260,7 +272,8 @@ export function Chat() {
         </div>
       </div>
       {viewer?.kind === 'sql' && <SqlViewer s={viewer} onClose={() => setViewer(null)} />}
-      {viewer && viewer.kind !== 'sql' && <DocViewer documentId={viewer.document_id} title={viewer.title} path={viewer.path} highlight={viewer.position} onClose={() => setViewer(null)} />}
+      {viewer?.kind === 'local' && <LocalViewer s={viewer} onClose={() => setViewer(null)} />}
+      {viewer && !viewer.kind && <DocViewer documentId={viewer.document_id} title={viewer.title} path={viewer.path} highlight={viewer.position} onClose={() => setViewer(null)} />}
     </div>
   )
 }

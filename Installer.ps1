@@ -32,4 +32,19 @@ $lnk.WorkingDirectory = $dest
 $lnk.IconLocation = (Join-Path $dest 'elysion.ico') + ',0'
 $lnk.Description = "ELYSION - IA privée d'entreprise"
 $lnk.Save()
+# Agent ELYSION : recherche dans les fichiers personnels de l'utilisateur (Documents, Bureau, Téléchargements)
+$exe = Join-Path $dest 'ELYSION.exe'
+$demarrage = [Environment]::GetFolderPath('Startup')          # démarre à chaque ouverture de session, sans fenêtre
+$a = $wsh.CreateShortcut((Join-Path $demarrage 'Agent ELYSION.lnk'))
+$a.TargetPath = $exe; $a.Arguments = '--agent'; $a.WorkingDirectory = $dest
+$a.IconLocation = (Join-Path $dest 'elysion.ico') + ',0'; $a.Description = 'Agent ELYSION (fichiers personnels)'
+$a.Save()
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'ELYSION'
+New-Item -ItemType Directory -Force -Path $menu | Out-Null
+$r = $wsh.CreateShortcut((Join-Path $menu 'Agent ELYSION - réglages.lnk'))
+$r.TargetPath = $exe; $r.Arguments = '--agent-settings'; $r.WorkingDirectory = $dest
+$r.IconLocation = (Join-Path $dest 'elysion.ico') + ',0'; $r.Description = 'Associer ce PC et choisir les dossiers lus'
+$r.Save()
+Start-Process -FilePath $exe -ArgumentList '--agent' -WindowStyle Hidden
+Write-Host "Agent ELYSION démarré. Pour associer ce PC : menu Démarrer > ELYSION > Agent ELYSION - réglages." -ForegroundColor Cyan
 Write-Host "ELYSION est installé : raccourci créé sur le bureau ($(if ($serveur) {'poste serveur'} else {'poste employé'}))." -ForegroundColor Green

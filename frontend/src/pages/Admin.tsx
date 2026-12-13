@@ -3,6 +3,7 @@ import { Badge, Button, Card, ErrorBanner, PageTitle, Spinner, inputCls } from '
 import { api } from '../services/api'
 import type { AiStatus, DataSource, Health, Job } from '../types'
 import { SqlSourceForm } from '../components/SqlSourceForm'
+import { AdminDevicesCard } from '../components/DevicesCard'
 
 const M0 = { name: '', azure_tenant_id: '', client_id: '', client_secret: '', mailboxes: '', days: 90, extra_acl: '', allow_external: false }
 
@@ -145,6 +146,7 @@ export function Admin() {
           <Button type="submit" className="sm:col-span-2">Ajouter les boîtes</Button>
         </form>
       </Card>
+      <AdminDevicesCard />
       <Card>
         <h2 className="mb-3 font-medium">Dernières indexations</h2>
         <ul className="space-y-2 text-sm">

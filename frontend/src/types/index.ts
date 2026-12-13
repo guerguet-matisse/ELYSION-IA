@@ -1,7 +1,7 @@
 export interface User { id: string; email: string; full_name: string; tenant_id: string; roles: string[]; permissions: string[] }
 export interface Conversation { id: string; title: string; created_at: string }
 export interface Source { n: number; document_id: string; title: string; path: string; position: number; excerpt: string; cited: boolean
-  kind?: 'sql'; sql?: string; columns?: string[]; rows?: string[][]; row_count?: number; ms?: number }
+  kind?: 'sql' | 'local'; device?: string; sql?: string; columns?: string[]; rows?: string[][]; row_count?: number; ms?: number }
 export interface Message { id: string; role: 'user' | 'assistant' | 'system'; content: string; sources: Source[]; created_at: string; feedback?: number | null }
 export interface DocumentItem { id: string; data_source_id: string; path: string; title: string; mime_type: string; index_state: string; meta: { error?: string; chunks?: number; kind?: string }; source_modified_at: string | null }
 export interface Chunk { position: number; content: string }
@@ -9,6 +9,7 @@ export interface SearchHit { document_id: string; title: string; path: string; p
 export interface SearchResponse { degraded: boolean; hits: SearchHit[] }
 export interface DataSource { id: string; name: string; kind: string; config: { root?: string; acl?: string[]; allow_external?: boolean; azure_tenant_id?: string; client_id?: string; mailboxes?: string[]; days?: number; extra_acl?: string[]
   dialect?: SqlDialect; host?: string; port?: number | null; database?: string; username?: string; ssl?: boolean; max_rows?: number; tables?: SqlTableConf[] }; is_active: boolean }
+export interface DeviceItem { id: string; name: string; os: string; paired_at: string | null; last_seen_at: string | null; online: boolean; stats: { files?: number; chunks?: number; folders?: number; unreadable?: number; version?: string }; owner?: string | null }
 export type SqlDialect = 'mssql' | 'mysql' | 'postgresql'
 export interface SqlColumn { name: string; type: string }
 export interface SqlTableInfo { name: string; columns: SqlColumn[]; key: string | null }

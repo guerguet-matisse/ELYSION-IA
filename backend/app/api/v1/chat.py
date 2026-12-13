@@ -1,3 +1,4 @@
+import hashlib
 import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -25,7 +26,9 @@ from app.services.search.text import is_small_talk
 from app.services.ai.registry import get_provider
 from app.connectors.sql import engine_factory
 from app.security.vault import get_vault
-from app.services.sqldata.analytics import SqlAnswerError, allowed_tables, run_question, wants_numbers
+from app.services.sqldata.analytics import SqlAnswerError, SqlDoc, allowed_tables, run_question, wants_numbers
+from app.services.agent.hub import hub
+from app.services.search.rerank import rerank
 
 router = APIRouter(prefix="/conversations", tags=["chat"])
 SYSTEM = ("Tu es ELYSION, l'assistant IA privé de l'entreprise : tu retrouves et résumes ses documents et e-mails en citant tes sources. "
@@ -169,6 +172,30 @@ def _sql(t: "Turn", body: MessageIn, db: Session, u: User, ai: ChatProvider, sql
     return None
 
 
+def _local(t: "Turn", body: MessageIn, db: Session, u: User, s: Settings, rr) -> None:
+    """Fichiers personnels : la question part UNIQUEMENT vers les PC de l'utilisateur qui la pose ; les passages
+    reçus servent à cette réponse et ne sont pas conservés (les sources enregistrées n'en gardent ni le texte)."""
+    from app.api.v1.devices import online_devices
+    devs = {d.id: d for d in online_devices(db, u)}
+    if not devs:
+        return
+    got = hub.ask(list(devs), body.content, 8, s.local_search_timeout)
+    hits, n = [], 0
+    for did, results in got.items():
+        for r in results:
+            n += 1
+            doc = SqlDoc(id=f"local:{did}:{hashlib.sha256(r['path'].encode()).hexdigest()[:12]}", title=r["title"],
+                         path=f"{devs[did].name} — {r['path']}", data_source_id="local",
+                         extra={"kind": "local", "device": devs[did].name, "excerpt": ""})
+            t.docs[doc.id] = doc
+            hits.append(Hit(f"{doc.id}:{len(hits)}", doc.id, 0, r["excerpt"][:1500], score=r.get("score", 0.0)))
+    hits.sort(key=lambda h: -h.score)
+    hits, _ = rerank(rr, body.content, hits, s.local_top_k) if rr else (hits[: s.local_top_k], False)
+    t.hits += hits[: s.local_top_k]
+    db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="local.search", resource=t.cid,
+                    detail={"devices": len(devs), "answered": len(got), "results": n, "used": len(hits[: s.local_top_k])}))
+
+
 def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, emb, s: Settings, rr=None,
              sqlf=None, vault=None) -> Turn:
     """Tout ce qui précède l'appel au modèle : droits, recherche (ACL avant lecture), budget de contexte."""
@@ -189,6 +216,8 @@ def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, 
             t.docs.update(ids)
         t.hits = sorted(fh, key=lambda h: (h.document_id, h.position))
         use_docs = True
+    if body.local and use_docs and body.use_documents and body.data != "only" and not ai.is_external:
+        _local(t, body, db, u, s, rr)  # fournisseur externe : jamais de fichier personnel envoyé
     sql_err = None
     if not small and sqlf is not None and (body.data == "only" or (body.data == "auto" and body.use_documents and wants_numbers(body.content))):
         sql_err = _sql(t, body, db, u, ai, sqlf, vault)
