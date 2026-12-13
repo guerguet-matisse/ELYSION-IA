@@ -17,12 +17,27 @@ def _reset_limiter():
     limiter.reset()
 
 
+PG_URL = os.environ.get("ELYSION_TEST_DATABASE_URL")  # ex. postgresql+psycopg://...  → toute la suite sur PostgreSQL
+
+
 @pytest.fixture
 def db():
-    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(eng)
+    if PG_URL:
+        from sqlalchemy import text
+        from app.database import pg_extras
+        eng = create_engine(PG_URL)
+        with eng.begin() as c:
+            c.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        Base.metadata.drop_all(eng); Base.metadata.create_all(eng)
+        with eng.begin() as c:
+            pg_extras.apply(c)
+    else:
+        eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        Base.metadata.create_all(eng)
     with sessionmaker(eng, expire_on_commit=False)() as s:
         yield s
+    if PG_URL:
+        eng.dispose()
 
 
 @pytest.fixture

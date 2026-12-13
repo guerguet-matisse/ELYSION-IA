@@ -1,33 +1,91 @@
+# ELYSION — déploiement. Préparation :  python infrastructure/scripts/init_env.py  puis  python infrastructure/scripts/make_cert.py
+# Démarrage :  docker compose up -d --build     Vérification :  docker compose exec backend python -m app.deploy_check
+name: elysion
+
+x-backend: &backend
+  build: ./backend
+  image: elysion-backend:latest
+  env_file: .env
+  environment:
+    ELYSION_ENV: prod
+    ELYSION_COOKIE_SECURE: "true"
+    ELYSION_TRUST_PROXY: "true"
+    ELYSION_DATABASE_URL: "postgresql+psycopg://elysion:${ELYSION_DB_PASSWORD:?définissez ELYSION_DB_PASSWORD (python infrastructure/scripts/init_env.py)}@db:5432/elysion"
+    ELYSION_FS_ALLOWED_ROOTS: '["/data/docs"]'
+  extra_hosts: ["host.docker.internal:host-gateway"]   # Ollama installé sur la machine hôte
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: ["/tmp"]
+
 services:
   db:
     image: pgvector/pgvector:pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: elysion
-      POSTGRES_PASSWORD: ${ELYSION_DB_PASSWORD:?défini dans .env}
       POSTGRES_DB: elysion
-    volumes: [pgdata:/var/lib/postgresql/data]
+      POSTGRES_PASSWORD: ${ELYSION_DB_PASSWORD:?définissez ELYSION_DB_PASSWORD}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [internal]   # aucun port publié : la base n'est joignable que par les autres conteneurs
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U elysion"]
+      test: ["CMD-SHELL", "pg_isready -U elysion -d elysion"]
       interval: 5s
-      retries: 10
-  redis:
-    image: redis:7-alpine
-  backend:
-    build: ./backend
-    env_file: .env
-    environment:
-      ELYSION_DATABASE_URL: postgresql+psycopg://elysion:${ELYSION_DB_PASSWORD}@db:5432/elysion
+      timeout: 5s
+      retries: 20
+
+  migrate:   # applique les migrations puis s'arrête
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    networks: [internal]
+    healthcheck: {disable: true}
     depends_on:
       db: {condition: service_healthy}
-    command: sh -c "alembic upgrade head && uvicorn app.main:app_factory --factory --host 0.0.0.0 --port 8000"
-  nginx:
-    image: nginx:1.27-alpine
-    volumes: [./infrastructure/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro]
-    ports: ["8080:80"]
-    depends_on: [backend]
-  # ollama: décommenter pour le moteur IA local (Sprint 2)
-  # ollama:
-  #   image: ollama/ollama
-  #   volumes: [ollama:/root/.ollama]
+
+  backend:
+    <<: *backend
+    restart: unless-stopped
+    networks: [internal, edge]   # edge : accès sortant (Ollama de l'hôte, Microsoft Graph en mode hybride)
+    volumes: ["${ELYSION_DOCS_DIR:-./data/docs}:/data/docs:ro"]   # documents à indexer, en lecture seule
+    depends_on:
+      db: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+
+  web:
+    build: {context: ., dockerfile: infrastructure/docker/web.Dockerfile}
+    image: elysion-web:latest
+    restart: unless-stopped
+    ports:
+      - "${ELYSION_HTTP_PORT:-80}:8080"
+      - "${ELYSION_HTTPS_PORT:-443}:8443"
+    volumes: ["./certs:/etc/nginx/certs:ro"]
+    networks: [internal, edge]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    depends_on:
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  ollama:   # optionnel (serveur Linux sans Ollama installé) :  docker compose --profile ollama up -d  + ELYSION_OLLAMA_URL=http://ollama:11434
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes: ["ollama:/root/.ollama"]
+    networks: [internal, edge]   # edge : téléchargement des modèles
+    # GPU NVIDIA : décommenter
+    # deploy: {resources: {reservations: {devices: [{driver: nvidia, count: all, capabilities: [gpu]}]}}}
+
+networks:
+  internal: {internal: true}
+  edge: {}
+
 volumes:
   pgdata:
+  ollama:

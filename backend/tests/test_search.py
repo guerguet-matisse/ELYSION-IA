@@ -93,7 +93,7 @@ def test_pg_sql_shape():
     v = str(PgRetriever.vector_stmt("t", ["d"], [0.1] * 1024).compile(dialect=d))
     l = str(PgRetriever.lexical_stmt("t", ["d"], ["contrat", "dupont"]).compile(dialect=d))
     assert "<=>" in v and "ORDER BY" in v and "tenant_id" in v and "document_id IN" in v
-    assert "to_tsvector" in l and "@@" in l and "ts_rank_cd" in l and "tenant_id" in l
+    assert "to_tsvector" in l and "elysion_unaccent" in l and "@@" in l and "ts_rank_cd" in l and "tenant_id" in l
 
 
 def test_index_embeds_and_resumes(env, db):

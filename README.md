@@ -1,5 +1,7 @@
 # ELYSION
-Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 7 — e-mails Microsoft 365** (sur sécurité, frontend, RAG et Ollama/Qwen3 `qwen3-4b-elysion`).
+Plateforme d'IA privée pour entreprises (on-premise / hybride). État : **Sprint 8 — déploiement** (MVP complet : RAG documents + e-mails, sécurité, interface, Ollama/Qwen3 `qwen3-4b-elysion`).
+
+**Installation en production : `docs/installation.md`** (Docker Compose, Nginx/TLS, PostgreSQL + pgvector, sauvegardes, modes on-premise / hybride).
 
 ## Lancer (dev, sans Docker)
 ```bash
@@ -57,7 +59,12 @@ Après connexion, créez le rôle « employe » (onglet Sécurité → Rôles �
 ## E-mails Microsoft 365 (Sprint 7) — voir `docs/microsoft365.md`
 `pip install -r requirements.txt` (nouvelle dépendance : `cryptography`). Clé du coffre de secrets : `python -m app.cli gen-vault-key` → `ELYSION_VAULT_KEYS` dans `.env` (**à sauvegarder**). Pas de migration nécessaire. Administration → « Ajouter des boîtes Microsoft 365 » → Indexer ; page **E-mails** (filtres expéditeur/destinataire/objet/dates, détail, conversation, résumé) ; l'assistant et la recherche couvrent aussi les e-mails et leurs pièces jointes. Un utilisateur ne lit que **sa** boîte (même adresse e-mail) et seulement avec la permission `emails:read`.
 
+## Déploiement (Sprint 8)
+`python infrastructure/scripts/init_env.py` → `make_cert.py` → `docker compose up -d --build` → `docker compose exec backend python -m app.deploy_check` → `python infrastructure/scripts/smoke.py`. Tests sur PostgreSQL réel : définir `ELYSION_TEST_DATABASE_URL=postgresql+psycopg://…` puis `pytest -q` (les tests `test_postgres.py` sont sinon ignorés). Migration 0003 (PostgreSQL uniquement) : recherche plein texte insensible aux accents.
+
 ## Limites connues
+- Sprint 8 : images Docker et `docker compose` **non exécutés dans mon environnement** (pas de Docker) ; Nginx validé avec un vrai Nginx 1.24 et la configuration réelle, PostgreSQL 16 + pgvector validé sur un vrai serveur (suite complète, migrations, sauvegarde/restauration), mais pas dans le conteneur `pgvector/pgvector:pg16`. Limiteur de débit applicatif en mémoire : un seul processus backend.
+- Hors MVP (cahier des charges) : OCR/Docling, connecteurs SMB/NAS natifs (monter le partage) et Exchange local, comparaison de documents, tableau de bord, reranker, streaming, 2FA/SSO.
 - Sprint 7 : connecteur Graph testé **uniquement contre un Graph simulé**, jamais contre un vrai tenant Microsoft 365. Synchronisation par fenêtre (pas de delta/webhooks), 2000 messages max par boîte et par passage. Le résumé de conversation et l'assistant ne filtrent pas par expéditeur/date en langage naturel (utiliser la page E-mails pour cela).
 - Sprint 6 : LDAP/AD testé avec un annuaire simulé (ldap3 mock), jamais contre un vrai contrôleur de domaine. Limiteur de débit en mémoire (un seul processus). Pas de 2FA, pas de coffre de secrets (Sprint 7), pas de SSO SAML/OIDC. Journal d'audit modifiable par un accès direct à la base.
 - Sprint 5 : UI testée avec un faux backend (Vitest/jsdom) et le proxy contre l'API réelle, jamais dans un vrai navigateur. Pas de tableau de bord ni de gestion des utilisateurs/rôles (Sprint 6), pas de rendu Markdown ni de streaming, pas de téléchargement du fichier original (seulement le texte indexé), composants maison Tailwind (pas de bibliothèque UI), pas d'i18n ni de test tablette réel.

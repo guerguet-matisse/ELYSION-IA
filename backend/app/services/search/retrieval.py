@@ -74,7 +74,7 @@ class PgRetriever:
     @staticmethod
     def lexical_stmt(tenant_id, doc_ids, tokens, n=CAND):
         tsq = func.to_tsquery("french", " | ".join(tokens))
-        tsv = func.to_tsvector("french", DocumentChunk.content)
+        tsv = func.to_tsvector("french", func.elysion_unaccent(DocumentChunk.content))  # = expression de l'index
         rank = func.ts_rank_cd(tsv, tsq)
         return (select(*_cols(), rank.label("rank"))
                 .where(DocumentChunk.tenant_id == tenant_id, DocumentChunk.document_id.in_(doc_ids), tsv.op("@@")(tsq))
@@ -85,7 +85,7 @@ class PgRetriever:
                 for r in db.execute(self.vector_stmt(tenant_id, doc_ids, qvec, n))]
 
     def lexical(self, db, tenant_id, doc_ids, query, n=CAND) -> list[Hit]:
-        toks = tokenize(query, accents=True)
+        toks = tokenize(query)  # sans accents, comme l'index (« procedure » trouve « procédure »)
         if not toks:
             return []
         return [Hit(r[0], r[1], r[2], r[3], lex=float(r[4]))

@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     ldap_allow_insecure: bool = False  # dev uniquement
     deployment_mode: str = "onprem"  # onprem | hybrid
     allow_external_ai: bool = False
+    allow_cloud_connectors: bool = False  # connecteurs cloud (Microsoft 365) hors mode hybride
     ollama_url: str = "http://localhost:11434"
     embedding_dim: int = 1024
     ollama_chat_model: str = "qwen3-4b-elysion"
@@ -56,6 +57,26 @@ class Settings(BaseSettings):
     ai_provider: str = "ollama"  # ollama | openai_compat
     cors_origins: list[str] = ["http://localhost:5173"]
 
+    def cloud_allowed(self) -> bool:
+        return self.deployment_mode == "hybrid" or self.allow_cloud_connectors
+
+    def validate_deployment(self) -> None:
+        """Refuse de démarrer sur une configuration incohérente avec le mode choisi."""
+        if self.deployment_mode not in ("onprem", "hybrid"):
+            raise RuntimeError("ELYSION_DEPLOYMENT_MODE doit valoir « onprem » ou « hybrid »")
+        external = "openai_compat" in (self.ai_provider, self.embedding_provider)
+        if self.deployment_mode == "onprem" and (external or self.allow_external_ai):
+            raise RuntimeError("Mode on-premise : aucun fournisseur IA externe n'est autorisé "
+                               "(ELYSION_DEPLOYMENT_MODE=hybrid pour en utiliser un)")
+        if self.deployment_mode == "hybrid" and external and not self.allow_external_ai:
+            raise RuntimeError("Mode hybride : un fournisseur IA externe est configuré mais "
+                               "ELYSION_ALLOW_EXTERNAL_AI n'est pas activé")
+        if self.env == "prod":
+            if not self.cookie_secure:
+                raise RuntimeError("ELYSION_COOKIE_SECURE doit être true en production")
+            if self.database_url.startswith("sqlite"):
+                raise RuntimeError("SQLite est réservé au développement : utilisez PostgreSQL en production")
+
 
 @lru_cache
 def get_settings() -> Settings:
@@ -64,6 +85,5 @@ def get_settings() -> Settings:
         raise RuntimeError("ELYSION_SECRET_KEY manquant")
     if len(s.secret_key.get_secret_value()) < 32:
         raise RuntimeError("ELYSION_SECRET_KEY trop court (>=32)")
-    if s.env == "prod" and not s.cookie_secure:
-        raise RuntimeError("ELYSION_COOKIE_SECURE doit être true en production")
+    s.validate_deployment()
     return s

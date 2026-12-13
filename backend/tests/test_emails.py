@@ -28,7 +28,7 @@ ALICE, BOB = "alice@corp.test", "bob@corp.test"
 
 
 def settings(**kw):
-    return Settings(secret_key=KEY, vault_keys=V1, graph_base_url=BASE, graph_login_url=LOGIN, **kw)
+    return Settings(secret_key=KEY, deployment_mode="hybrid", vault_keys=V1, graph_base_url=BASE, graph_login_url=LOGIN, **kw)
 
 
 @pytest.fixture
@@ -162,7 +162,7 @@ def test_create_source_validation_and_secret_handling(mx, db):
     bad = lambda **kw: mx.c.post("/api/v1/data-sources/m365", headers=h, json={**PAY, **kw}).status_code
     assert bad(client_id="pas-un-guid") == 422 and bad(mailboxes=["pas-un-mail"]) == 422 and bad(mailboxes=[]) == 422
     assert bad(client_secret="court") == 422 and bad(extra_acl=["n'importe quoi"]) == 422 and bad(days=0) == 422
-    mx.ov[get_settings] = lambda: Settings(secret_key=KEY, vault_keys="")
+    mx.ov[get_settings] = lambda: Settings(secret_key=KEY, deployment_mode="hybrid", vault_keys="")
     assert bad() == 400  # coffre non configuré : refus explicite, jamais de secret en clair
     mx.ov[get_settings] = lambda: settings()
     r = mx.c.post("/api/v1/data-sources/m365", headers=h, json=PAY)
@@ -398,3 +398,17 @@ def test_azure_unreachable_fails_cleanly_and_keeps_index(mx, db):
     assert db.query(IndexingJob).filter_by(status="running").count() == 0
     mx.fake.down = False
     assert run(mx, sid, h)["status"] == "done"  # reprise normale
+
+
+def test_cloud_connector_blocked_in_onprem_mode(mx, db):
+    h = login(mx.c, "a@acme.fr")
+    mx.ov[get_settings] = lambda: Settings(secret_key=KEY, vault_keys=V1)  # on-premise par défaut
+    r = mx.c.post("/api/v1/data-sources/m365", headers=h, json=PAY)
+    assert r.status_code == 403 and "on-premise" in r.json()["detail"] and db.query(DataSource).count() == 0
+    mx.ov[get_settings] = lambda: settings()  # hybride : autorisé
+    sid, _ = source(mx)
+    mx.fake.calls.clear()
+    mx.ov[get_settings] = lambda: Settings(secret_key=KEY, vault_keys=V1, graph_base_url=BASE, graph_login_url=LOGIN)
+    assert mx.c.post(f"/api/v1/data-sources/{sid}/index", headers=h).status_code == 403 and mx.fake.calls == []  # aucun appel sortant
+    mx.ov[get_settings] = lambda: Settings(secret_key=KEY, vault_keys=V1, graph_base_url=BASE, graph_login_url=LOGIN, allow_cloud_connectors=True)
+    assert mx.c.post(f"/api/v1/data-sources/{sid}/index", headers=h).status_code == 200  # dérogation explicite

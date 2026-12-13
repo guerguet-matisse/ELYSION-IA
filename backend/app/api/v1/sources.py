@@ -26,6 +26,12 @@ def _src(db: Session, u: User, sid: str) -> DataSource:
     return s
 
 
+def _need_cloud(s: Settings):
+    if not s.cloud_allowed():
+        raise HTTPException(403, "Connecteur cloud désactivé en mode on-premise : "
+                                 "ELYSION_DEPLOYMENT_MODE=hybrid ou ELYSION_ALLOW_CLOUD_CONNECTORS=true")
+
+
 def _need_vault(vault: Vault | None) -> Vault:
     if vault is None:
         raise HTTPException(400, "Coffre de secrets non configuré : définissez ELYSION_VAULT_KEYS (python -m app.cli gen-vault-key)")
@@ -50,7 +56,8 @@ def create(b: SourceIn, db: Session = Depends(get_db), u: User = Depends(admin),
 
 @router.post("/data-sources/m365", response_model=SourceOut, status_code=201)
 def create_m365(b: M365SourceIn, db: Session = Depends(get_db), u: User = Depends(admin),
-                vault: Vault | None = Depends(get_vault)):
+                vault: Vault | None = Depends(get_vault), s: Settings = Depends(get_settings)):
+    _need_cloud(s)
     v = _need_vault(vault)
     src = DataSource(tenant_id=u.tenant_id, name=b.name, kind="m365", secret_ref=v.encrypt(b.client_secret),
                      config={"azure_tenant_id": b.azure_tenant_id, "client_id": b.client_id, "mailboxes": b.mailboxes,
@@ -98,6 +105,7 @@ def run_index(sid: str, db: Session = Depends(get_db), u: User = Depends(admin),
     src = _src(db, u, sid)
     max_bytes = s.max_file_mb * 1024 * 1024
     if src.kind == "m365":
+        _need_cloud(s)
         try:
             secret = _need_vault(vault).decrypt(src.secret_ref or "")
         except VaultError as e:
