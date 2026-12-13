@@ -1,6 +1,10 @@
 from functools import lru_cache
+from urllib.parse import urlparse
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+CLOUD_IDP_HOSTS = {"login.microsoftonline.com", "login.microsoft.com", "sts.windows.net", "accounts.google.com"}
 
 
 class Settings(BaseSettings):
@@ -59,8 +63,28 @@ class Settings(BaseSettings):
     rerank_cache_dir: str = ""  # dossier persistant du modèle (Docker : /models)
     rerank_candidates: int = 18  # candidats relus par le modèle avant de garder rag_top_k
     rerank_min_score: float | None = None  # seuil optionnel de pertinence (score brut du modèle)
+    # Connexion unique OpenID Connect (Microsoft Entra ID, ADFS, Keycloak…). Émetteur vide = désactivée.
+    oidc_issuer: str = ""  # Entra ID : https://login.microsoftonline.com/<ID-annuaire>/v2.0
+    oidc_client_id: str = ""
+    oidc_client_secret: SecretStr = SecretStr("")
+    oidc_tenant: str = ""  # entreprise ELYSION concernée
+    oidc_redirect_uri: str = ""  # https://<serveur>/api/v1/auth/oidc/callback
+    oidc_label: str = "Microsoft"
+    oidc_scopes: str = "openid email profile"
+    oidc_allowed_domains: list[str] = []  # ex. ["entreprise.fr"] ; vide = tous les domaines de l'annuaire
+    oidc_auto_create: bool = False  # crée le compte à la 1re connexion (sinon : compte créé au préalable par l'admin)
+    oidc_default_role: str = "employe"  # rôle des comptes créés automatiquement
+    backup_status_file: str = ""  # état écrit par le service de sauvegarde (Docker : /backup-state/status.json)
+    backup_max_age_hours: int = 26  # au-delà : alerte « sauvegarde en retard »
+    disk_min_free_gb: float = 5.0  # alerte espace disque
     ai_provider: str = "ollama"  # ollama | openai_compat
     cors_origins: list[str] = ["http://localhost:5173"]
+
+    def oidc_enabled(self) -> bool:
+        return bool(self.oidc_issuer)
+
+    def oidc_is_cloud(self) -> bool:
+        return (urlparse(self.oidc_issuer).hostname or "").lower() in CLOUD_IDP_HOSTS
 
     def cloud_allowed(self) -> bool:
         return self.deployment_mode == "hybrid" or self.allow_cloud_connectors
@@ -76,6 +100,14 @@ class Settings(BaseSettings):
         if self.deployment_mode == "hybrid" and external and not self.allow_external_ai:
             raise RuntimeError("Mode hybride : un fournisseur IA externe est configuré mais "
                                "ELYSION_ALLOW_EXTERNAL_AI n'est pas activé")
+        if self.oidc_enabled():
+            if not (self.oidc_client_id and self.oidc_tenant and self.oidc_redirect_uri):
+                raise RuntimeError("Connexion unique : ELYSION_OIDC_CLIENT_ID, ELYSION_OIDC_TENANT et ELYSION_OIDC_REDIRECT_URI sont requis")
+            if self.oidc_is_cloud() and not self.cloud_allowed():
+                raise RuntimeError("Mode on-premise : la connexion Microsoft Entra ID passe par un service cloud "
+                                   "(ELYSION_DEPLOYMENT_MODE=hybrid), ou utilisez un fournisseur d'identité installé sur site (ADFS, Keycloak)")
+            if self.env == "prod" and not (self.oidc_issuer.startswith("https://") and self.oidc_redirect_uri.startswith("https://")):
+                raise RuntimeError("Connexion unique : HTTPS obligatoire pour ELYSION_OIDC_ISSUER et ELYSION_OIDC_REDIRECT_URI")
         if self.env == "prod":
             if not self.cookie_secure:
                 raise RuntimeError("ELYSION_COOKIE_SECURE doit être true en production")

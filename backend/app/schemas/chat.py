@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, Field
 
 
@@ -20,6 +21,12 @@ class MessageOut(BaseModel):
     content: str
     sources: list = []
     created_at: datetime
+    feedback: int | None = None  # avis de l'utilisateur courant (+1 / -1)
+
+
+class FeedbackIn(BaseModel):
+    rating: Literal[-1, 0, 1]  # 0 : retire l'avis
+    comment: str = Field("", max_length=500)
 
 
 class FileOut(BaseModel):

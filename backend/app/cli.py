@@ -63,7 +63,38 @@ if __name__ == "__main__":
         except RerankError as e:
             sys.exit(f"ÉCHEC : {e}\nVérifiez l'accès Internet du serveur (huggingface.co) et l'espace disque du volume « models ». "
                      "ELYSION fonctionne sans ce modèle (résultats non reclassés).")
+    elif cmd == "eval":  # banc d'évaluation : python -m app.cli eval [fichier.jsonl] [--tenant NOM] [--no-llm] [--json rapport.json]
+        import argparse, json
+        from app.core.config import get_settings
+        from app.services.ai.embeddings import get_embedder
+        from app.services.ai.registry import build_provider
+        from app.services.evaluation import DEMO_CASES, load_cases, render, run_eval
+        from app.services.search.rerank import get_reranker
+        ap = argparse.ArgumentParser(prog="python -m app.cli eval")
+        ap.add_argument("file", nargs="?", default=str(DEMO_CASES))
+        ap.add_argument("--tenant", default="Atelier Lumen (démo)")
+        ap.add_argument("--no-llm", action="store_true", help="recherche et droits seulement (rapide, sans modèle IA)")
+        ap.add_argument("--json", help="enregistre le rapport détaillé")
+        a = ap.parse_args(sys.argv[2:])
+        s = get_settings()
+        try:
+            rep = run_eval(next(get_db()), a.tenant, load_cases(a.file), None if a.no_llm else build_provider(s),
+                           get_embedder(), s, get_reranker(s), use_llm=not a.no_llm)
+        except (ValueError, OSError) as e:
+            sys.exit(f"ÉCHEC : {e}")
+        print(render(rep))
+        if a.json:
+            with open(a.json, "w", encoding="utf-8") as f:
+                json.dump(rep, f, ensure_ascii=False, indent=2)
+        sys.exit(2 if rep["summary"]["leaks"] else 0)
+    elif cmd == "health":  # supervision : code 0 = ok, 1 = avertissement, 2 = erreur
+        from app.core.config import get_settings
+        from app.services.health import system_health
+        h = system_health(next(get_db()), get_settings())
+        for c in h["checks"]:
+            print(f"{ {'ok': 'OK  ', 'warn': 'WARN', 'off': 'OFF ', 'error': 'FAIL'}[c['level']] }  {c['label']} : {c['detail']}")
+        sys.exit({"ok": 0, "warn": 1, "error": 2}[h["status"]])
     elif cmd == "create-tenant" and len(sys.argv) == 5:
         print("OK", create_tenant(next(get_db()), *sys.argv[2:]).id)
     else:
-        sys.exit("Usage : create-tenant <nom> <email> <mdp> | seed-demo | gen-vault-key | rotate-secrets | fetch-reranker")
+        sys.exit("Usage : create-tenant <nom> <email> <mdp> | seed-demo | gen-vault-key | rotate-secrets | fetch-reranker | eval | health")

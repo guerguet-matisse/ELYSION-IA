@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.database.session import get_db
-from app.models import AuditLog, Conversation, DataSource, IndexingJob, Message, User
+from app.models import AuditLog, Conversation, DataSource, IndexingJob, Message, MessageFeedback, User
 from app.security.acl import user_permissions
 from app.security.auth import current_user
 from app.services.search.access import doc_kind, visible_documents
@@ -64,6 +64,18 @@ def dashboard(db: Session = Depends(get_db), u: User = Depends(current_user)):
             "ai_errors_7d": sum(1 for a, _, _ in recent if a == "chat.error"),
             "failed_jobs": sum(1 for j in jobs if j.status == "failed"),
             "last_index": jobs[0].finished_at if jobs else None,
+            "feedback": _feedback(db, u.tenant_id, since),
             "activity": [{"day": d, "questions": by["questions"][d], "searches": by["searches"][d], "logins": by["logins"][d]} for d in days],
         }
     return out
+
+
+def _feedback(db: Session, tenant_id: str, since: datetime) -> dict:
+    """Satisfaction sur la période. Seul le commentaire volontaire est exposé, jamais la question ni la réponse."""
+    rows = db.execute(select(MessageFeedback.rating, MessageFeedback.comment, MessageFeedback.created_at)
+                      .where(MessageFeedback.tenant_id == tenant_id, MessageFeedback.created_at >= since)
+                      .order_by(MessageFeedback.created_at.desc())).all()
+    up = sum(1 for r in rows if r[0] > 0)
+    down = len(rows) - up
+    return {"up": up, "down": down, "rate": round(100 * up / len(rows)) if rows else None,
+            "comments": [{"comment": c, "at": t} for r, c, t in rows if r < 0 and c][:10]}

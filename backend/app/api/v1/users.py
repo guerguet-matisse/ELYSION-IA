@@ -40,7 +40,7 @@ def _last_admin(db, target: User) -> bool:
 
 def _out(u: User) -> UserAdminOut:
     return UserAdminOut(id=u.id, email=u.email, full_name=u.full_name, is_active=u.is_active,
-                        roles=sorted(r.name for r in u.roles), auth="ldap" if u.external_id else "local",
+                        roles=sorted(r.name for r in u.roles), auth="ldap" if u.external_id else ("sso" if u.sso_subject and not u.password_hash else "local"),
                         locked=bool(u.locked_until and aware(u.locked_until) > now()), created_at=u.created_at)
 
 

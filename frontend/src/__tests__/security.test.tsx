@@ -125,3 +125,35 @@ describe('paramètres : mot de passe', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Mot de passe actuel incorrect')
   })
 })
+
+describe('connexion unique (SSO)', () => {
+  it('affiche le bouton si configurée et pointe vers le démarrage côté serveur', async () => {
+    mockBackend({ 'GET /auth/oidc/config': () => ({ json: { enabled: true, label: 'Microsoft', tenant: 'Lumen' } }) })
+    renderApp('/login')
+    const a = await screen.findByText('Se connecter avec Microsoft')
+    expect(a.closest('a')).toHaveAttribute('href', '/api/v1/auth/oidc/start')
+    expect(screen.getByText('ou avec un mot de passe')).toBeInTheDocument()
+  })
+
+  it('pas de bouton sinon ; erreur de retour traduite', async () => {
+    mockBackend({ 'GET /auth/oidc/config': () => ({ json: { enabled: false, label: '', tenant: '' } }) })
+    renderApp('/login?sso_error=unknown_user')
+    expect(await screen.findByText(/Aucun compte ELYSION n’est associé/)).toBeInTheDocument()
+    expect(screen.queryByText(/Se connecter avec/)).not.toBeInTheDocument()
+  })
+})
+
+describe('santé du système', () => {
+  it('affiche les contrôles et l’alerte sauvegarde', async () => {
+    setToken('tok')
+    mockBackend({ 'GET /auth/me': () => ({ json: { ...ME, permissions: ['admin:*', 'chat:use'] } }), 'GET /admin/ai/status': () => ({ status: 500, json: {} }),
+      'GET /admin/health': () => ({ json: { status: 'error', checked_at: 'x', backup: null, checks: [
+        { id: 'database', label: 'Base de données', level: 'ok', detail: 'Connectée.' },
+        { id: 'backups', label: 'Sauvegardes', level: 'error', detail: 'Aucune sauvegarde réussie.' }] } }) })
+    renderApp('/admin')
+    const list = await screen.findByLabelText('Contrôles de santé')
+    expect(within(list).getByText('Aucune sauvegarde réussie.')).toBeInTheDocument()
+    expect(screen.getByText('Action requise')).toBeInTheDocument()
+    expect(within(list).getByText('Problème')).toBeInTheDocument()
+  })
+})

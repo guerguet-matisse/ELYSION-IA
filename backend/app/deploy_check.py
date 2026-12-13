@@ -116,6 +116,10 @@ def run_checks(s: Settings, ollama_transport=None) -> list[tuple[str, str, str]]
                 os.environ.pop("HF_HUB_OFFLINE", None)
             else:
                 os.environ["HF_HUB_OFFLINE"] = old
+    from datetime import datetime, timezone
+    from app.services.health import backup_check
+    b, _ = backup_check(s, datetime.now(timezone.utc))
+    add("sauvegardes", {"ok": OK, "off": WARN, "warn": WARN, "error": WARN}[b["level"]], b["detail"])
     if eng is not None:
         eng.dispose()
     return out

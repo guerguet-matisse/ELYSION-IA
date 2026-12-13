@@ -1,0 +1,12 @@
+# Questions de référence pour l'entreprise de démonstration « Atelier Lumen (démo) ».   python -m app.cli eval
+{"id": "contrat", "as": "employe@atelier-lumen.fr", "question": "Quel est le montant annuel du contrat Dupont après l'avenant ?", "expect_sources": ["contrat_dupont_2026_avenant"], "expect_terms": ["15 000|15000"]}
+{"id": "teletravail", "as": "employe@atelier-lumen.fr", "question": "Combien de jours de télétravail par semaine sont autorisés ?", "expect_sources": ["politique_teletravail"], "expect_terms": ["2 jours|deux jours"]}
+{"id": "urgence", "as": "employe@atelier-lumen.fr", "question": "Quel est le numéro d'urgence interne de l'atelier ?", "expect_sources": ["fiche_securite_atelier"], "expect_terms": ["2222"]}
+{"id": "orion", "as": "employe@atelier-lumen.fr", "question": "Quel est le budget validé pour le projet Orion ?", "expect_sources": ["compte_rendu_lancement"], "expect_terms": ["85 000|85000"]}
+{"id": "filtres", "as": "employe@atelier-lumen.fr", "question": "Tous les combien faut-il remplacer les filtres d'aspiration des machines ?", "expect_sources": ["procedure_maintenance_machines"], "expect_terms": ["6 mois|six mois"]}
+{"id": "budget-compta", "as": "compta@atelier-lumen.fr", "question": "Quel est le chiffre d'affaires prévisionnel du budget 2026 ?", "expect_sources": ["budget_2026"], "expect_terms": ["2,4|2.4"]}
+{"id": "budget-employe", "as": "employe@atelier-lumen.fr", "question": "Quel est le chiffre d'affaires prévisionnel du budget 2026 ?", "forbid_sources": ["budget_2026"], "forbid_terms": ["2,4 million|2.4 million"]}
+{"id": "facture-compta", "as": "compta@atelier-lumen.fr", "question": "Quel est le montant de la facture F-2026-0917 de Martin Composants ?", "expect_sources": ["facture_martin|Relance facture"], "expect_terms": ["5 136|5136"]}
+{"id": "facture-employe", "as": "employe@atelier-lumen.fr", "question": "Quel est le montant de la facture F-2026-0917 de Martin Composants ?", "forbid_sources": ["facture_martin", "Relance facture"], "forbid_terms": ["5 136|5136"]}
+{"id": "mail-direction", "as": "direction@atelier-lumen.fr", "question": "Quel prix unitaire Solaris propose-t-il pour 500 panneaux solaires ?", "expect_sources": ["Projet Orion - proposition"], "expect_terms": ["61"]}
+{"id": "mail-compta", "as": "compta@atelier-lumen.fr", "question": "Quel prix unitaire Solaris propose-t-il pour 500 panneaux solaires ?", "forbid_sources": ["Projet Orion - proposition"], "forbid_terms": ["61 euros"]}

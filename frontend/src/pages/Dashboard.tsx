@@ -65,6 +65,15 @@ export function Dashboard() {
           </section>
           <Card><h2 className="mb-3 text-sm font-medium">Questions posées dans l’entreprise sur 14 jours</h2><Bars data={o.activity.map((a) => ({ day: a.day, n: a.questions }))} label="Questions par jour" />
             {o.ai_errors_7d > 0 && <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">{o.ai_errors_7d} erreur(s) du moteur IA cette semaine : voir Administration.</p>}</Card>
+          {o.feedback && (
+            <Card><div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-medium">Satisfaction des utilisateurs (14 jours)</h2>
+              <p className="text-sm text-zinc-500">{o.feedback.rate === null ? 'Aucun avis pour l’instant' : <><span className="text-lg font-semibold text-zinc-900 dark:text-white">{o.feedback.rate} %</span> de réponses utiles · {o.feedback.up} 👍 · {o.feedback.down} 👎</>}</p></div>
+              {o.feedback.comments.length > 0 && (
+                <ul className="mt-3 space-y-1.5 text-sm" aria-label="Remarques des utilisateurs">
+                  {o.feedback.comments.map((c, i) => <li key={i} className="rounded-lg bg-zinc-50 px-3 py-2 dark:bg-white/5">« {c.comment} » <span className="text-xs text-zinc-400">— {new Date(c.at).toLocaleDateString('fr-FR')}</span></li>)}
+                </ul>)}
+              <p className="mt-3 text-xs text-zinc-400">Mesurez la qualité en continu : <code>python -m app.cli eval</code> (voir la documentation).</p></Card>)}
         </>)}
       </>)}
     </div>

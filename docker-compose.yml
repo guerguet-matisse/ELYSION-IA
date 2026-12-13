@@ -12,6 +12,7 @@ x-backend: &backend
     ELYSION_TRUST_PROXY: "true"
     ELYSION_DATABASE_URL: "postgresql+psycopg://elysion:${ELYSION_DB_PASSWORD:?définissez ELYSION_DB_PASSWORD (python infrastructure/scripts/init_env.py)}@db:5432/elysion"
     ELYSION_FS_ALLOWED_ROOTS: '["/data/docs"]'
+    ELYSION_BACKUP_STATUS_FILE: /backup-state/status.json
     ELYSION_RERANK_CACHE_DIR: /models   # modèle de reranking téléchargé une fois, conservé entre les mises à jour
     HF_HOME: /models/hf                 # cache Hugging Face dans le volume (le système de fichiers du conteneur est en lecture seule)
     HF_HUB_DISABLE_XET: "1"             # téléchargement HTTP classique (le client Xet écrit hors du volume)
@@ -53,6 +54,7 @@ services:
     volumes:
       - "${ELYSION_DOCS_DIR:-./data/docs}:/data/docs:ro"   # documents à indexer, en lecture seule
       - "models:/models"                                    # cache du modèle de reranking
+      - "backupstate:/backup-state:ro"                      # état des sauvegardes (affiché dans Administration)
     depends_on:
       db: {condition: service_healthy}
       migrate: {condition: service_completed_successfully}
@@ -78,6 +80,30 @@ services:
       timeout: 5s
       retries: 5
 
+  backup:   # sauvegardes automatiques chiffrées (AES-256-GCM), vérifiées puis conservées dans ./backups
+    build: {context: ., dockerfile: infrastructure/docker/backup.Dockerfile}
+    image: elysion-backup:latest
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: elysion
+      PGDATABASE: elysion
+      PGPASSWORD: ${ELYSION_DB_PASSWORD:?définissez ELYSION_DB_PASSWORD}
+      ELYSION_BACKUP_KEY: ${ELYSION_BACKUP_KEY:-}        # absente : aucune sauvegarde (alerte dans Administration)
+      ELYSION_BACKUP_TIME: ${ELYSION_BACKUP_TIME:-02:30}
+      ELYSION_BACKUP_KEEP: ${ELYSION_BACKUP_KEEP:-14}
+      TZ: ${ELYSION_TZ:-Europe/Paris}
+    volumes:
+      - "${ELYSION_BACKUP_DIR:-./backups}:/backups"   # à copier régulièrement hors du serveur (disque externe, NAS…)
+      - "backupstate:/state"
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    depends_on:
+      db: {condition: service_healthy}
+
   ollama:   # optionnel (serveur Linux sans Ollama installé) :  docker compose --profile ollama up -d  + ELYSION_OLLAMA_URL=http://ollama:11434
     profiles: ["ollama"]
     image: ollama/ollama:latest
@@ -95,3 +121,4 @@ volumes:
   pgdata:
   ollama:
   models:
+  backupstate:

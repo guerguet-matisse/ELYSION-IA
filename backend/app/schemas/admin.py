@@ -8,7 +8,7 @@ class UserAdminOut(BaseModel):
     full_name: str
     is_active: bool
     roles: list[str]
-    auth: str  # local | ldap
+    auth: str  # local | ldap | sso
     locked: bool
     created_at: datetime
 

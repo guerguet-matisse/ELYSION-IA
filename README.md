@@ -14,7 +14,7 @@
   <img alt="Hébergement" src="https://img.shields.io/badge/h%C3%A9bergement-sur%20vos%20serveurs-7c3aed">
   <img alt="IA" src="https://img.shields.io/badge/IA-locale%20(Ollama)-4f46e5">
   <img alt="Langue" src="https://img.shields.io/badge/langue-fran%C3%A7ais-0ea5e9">
-  <img alt="Statut" src="https://img.shields.io/badge/version-1.2-16a34a">
+  <img alt="Statut" src="https://img.shields.io/badge/version-1.3-16a34a">
 </p>
 
 ---
@@ -68,6 +68,7 @@ Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En
 - Réponses affichées **en temps réel**, au fil de l'écriture
 - **Joignez un fichier** (PDF, Word, Excel, photo de document…) et posez vos questions dessus : il reste privé, visible uniquement dans votre conversation
 - Historique des conversations, citations cliquables, visionneuse du passage source
+- **Avis 👍 / 👎** sur chaque réponse, avec remarque facultative, pour améliorer la qualité en continu
 
 **Documents**
 - Dossiers et partages réseau : PDF, Word, Excel, PowerPoint, TXT, CSV
@@ -82,18 +83,20 @@ Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En
 - Résumé d'une conversation entière ; chacun ne lit que **sa** boîte (boîtes partagées sur autorisation)
 
 **Sécurité**
-- Comptes locaux ou **Active Directory / LDAP**, rôles et permissions
+- Comptes locaux, **Active Directory / LDAP** ou **connexion unique Microsoft (Entra ID)** et autres fournisseurs OpenID Connect, rôles et permissions
 - Sessions sécurisées, verrouillage après tentatives échouées, limitation de débit
 - Secrets chiffrés, HTTPS, **journal d'audit** consultable (connexions, lectures, recherches, envois à l'IA)
 
 **Tableau de bord**
 - Pour chacun : ses questions, ses conversations, les documents et e-mails auxquels il a accès
-- Pour la direction : utilisateurs actifs, questions posées, alertes de sécurité, état de l'indexation
+- Pour la direction : utilisateurs actifs, questions posées, alertes de sécurité, état de l'indexation, **taux de satisfaction** des réponses
 
 **Administration**
 - Gestion des utilisateurs, rôles et sources depuis l'interface
 - État du moteur IA, suivi des indexations et des erreurs
-- Vérification d'installation en une commande, sauvegardes automatisables
+- **Santé du système** en un coup d'œil : base, moteur IA, sauvegardes, espace disque, indexation
+- **Sauvegardes automatiques quotidiennes, chiffrées** (AES-256) et vérifiées, avec rotation ; restauration en une commande
+- **Banc d'évaluation** : questions de référence rejouées automatiquement pour mesurer la précision, les citations et l'absence de fuite de droits
 
 **Démonstration**
 - Entreprise fictive prête à présenter (« Atelier Lumen ») : documents, deux versions d'un contrat, e-mails, trois profils aux droits différents — une commande : `python -m app.cli seed-demo`
@@ -194,8 +197,9 @@ Oui : une démonstration sur une entreprise fictive se lance en une commande, pu
 - ✅ **Version 1.0 (pilote)** : assistant sourcé, documents, e-mails Microsoft 365, sécurité et audit, Active Directory, interface, application Windows, déploiement Docker
 - ✅ **Version 1.1** : OCR des documents scannés, comparaison de versions, tableau de bord, réponses en temps réel
 - ✅ **Version 1.2** : fichiers joints à la conversation, reranking, mode démonstration
+- ✅ **Version 1.3** : avis sur les réponses et banc d'évaluation, connexion unique Microsoft, sauvegardes automatiques chiffrées et santé du système
 - 🔜 Connecteurs Exchange sur site et partages SMB natifs
-- 🔜 Double authentification et SSO
+- 🔜 Double authentification
 - 🔜 Indexation en arrière-plan pour les très gros volumes
 
 ---

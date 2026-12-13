@@ -51,7 +51,8 @@ class User(TenantMixin, Base):
     email: Mapped[str] = mapped_column(String(320))
     full_name: Mapped[str] = mapped_column(String(200), default="")
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # null si LDAP/AD
-    external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)  # SID AD / Entra ID
+    external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)  # DN de l'annuaire LDAP/AD
+    sso_subject: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)  # identité OIDC (émetteur + oid)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -135,6 +136,16 @@ class Message(TenantMixin, Base):
     role: Mapped[str] = mapped_column(String(20))  # user | assistant | system
     content: Mapped[str] = mapped_column(Text)
     sources: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class MessageFeedback(TenantMixin, Base):
+    """Avis de l'utilisateur sur une réponse : +1 utile, -1 à revoir. Un avis par message."""
+    __tablename__ = "message_feedback"
+    __table_args__ = (UniqueConstraint("message_id", "user_id"),)
+    message_id: Mapped[str] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    rating: Mapped[int] = mapped_column(Integer)
+    comment: Mapped[str] = mapped_column(String(500), default="")
 
 
 class IndexingJob(TenantMixin, Base):

@@ -54,7 +54,7 @@ function UsersTab() {
                   </td>
                   <td className="px-4 py-2"><div className="flex flex-wrap gap-1">
                     <Badge tone={u.is_active ? 'ok' : 'err'}>{u.is_active ? 'actif' : 'désactivé'}</Badge>
-                    {u.locked && <Badge tone="warn">verrouillé</Badge>}{u.auth === 'ldap' && <Badge>annuaire</Badge>}</div></td>
+                    {u.locked && <Badge tone="warn">verrouillé</Badge>}{u.auth === 'ldap' && <Badge>annuaire</Badge>}{u.auth === 'sso' && <Badge>Microsoft</Badge>}</div></td>
                   <td className="px-4 py-2 text-right">
                     <div className="flex flex-wrap justify-end gap-1">
                       {u.auth === 'local' && <Button variant="ghost" onClick={() => setEdit({ id: u.id, roles: u.roles })}>Rôles</Button>}

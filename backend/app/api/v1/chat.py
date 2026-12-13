@@ -7,8 +7,8 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.database.session import get_db
-from app.models import AuditLog, Conversation, DocumentChunk, Message, User
-from app.schemas.chat import ConversationOut, FileOut, MessageIn, MessageOut
+from app.models import AuditLog, Conversation, DocumentChunk, Message, MessageFeedback, User
+from app.schemas.chat import ConversationOut, FeedbackIn, FileOut, MessageIn, MessageOut
 from app.security.acl import require_perm
 from app.security.ratelimit import enforce
 from app.core.config import Settings, get_settings
@@ -61,8 +61,31 @@ def list_(db: Session = Depends(get_db), u: User = Depends(require_perm("chat:us
 @router.get("/{cid}/messages", response_model=list[MessageOut])
 def messages(cid: str, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
     _conv(db, u, cid)
-    return db.scalars(select(Message).where(Message.conversation_id == cid, Message.tenant_id == u.tenant_id)
-                      .order_by(Message.created_at, Message.id)).all()
+    ms = db.scalars(select(Message).where(Message.conversation_id == cid, Message.tenant_id == u.tenant_id)
+                    .order_by(Message.created_at, Message.id)).all()
+    fb = dict(db.execute(select(MessageFeedback.message_id, MessageFeedback.rating).where(
+        MessageFeedback.user_id == u.id, MessageFeedback.message_id.in_([m.id for m in ms]))).all()) if ms else {}
+    return [MessageOut(id=m.id, role=m.role, content=m.content, sources=m.sources or [], created_at=m.created_at,
+                       feedback=fb.get(m.id)) for m in ms]
+
+
+@router.put("/{cid}/messages/{mid}/feedback", status_code=204)
+def feedback(cid: str, mid: str, b: FeedbackIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
+    """Avis sur une réponse de l'assistant (uniquement dans ses propres conversations)."""
+    _conv(db, u, cid)
+    m = db.scalar(select(Message).where(Message.id == mid, Message.conversation_id == cid, Message.role == "assistant"))
+    if not m:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Réponse introuvable")
+    f = db.scalar(select(MessageFeedback).where(MessageFeedback.message_id == mid, MessageFeedback.user_id == u.id))
+    if b.rating == 0:
+        if f:
+            db.delete(f)
+    else:
+        f = f or MessageFeedback(tenant_id=u.tenant_id, message_id=mid, user_id=u.id, rating=b.rating)
+        f.rating, f.comment = b.rating, b.comment.strip()
+        db.add(f)
+    db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="chat.feedback", resource=mid, detail={"rating": b.rating}))
+    db.commit()
 
 
 @router.delete("/{cid}", status_code=204)
@@ -126,7 +149,6 @@ class Turn:
 
 def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, emb, s: Settings, rr=None) -> Turn:
     """Tout ce qui précède l'appel au modèle : droits, recherche (ACL avant lecture), budget de contexte."""
-    enforce(f"chat:{u.id}", s.chat_rate_per_min)  # le LLM local est la ressource rare
     c = _conv(db, u, cid)
     hist = db.scalars(select(Message).where(Message.conversation_id == cid).order_by(Message.created_at.desc(),
                       Message.id.desc()).limit(HISTORY)).all()[::-1]
@@ -206,6 +228,7 @@ def _finish(t: Turn, raw: str | None, db: Session, tenant_id: str, user_id: str,
 def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
          ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
          s: Settings = Depends(get_settings), rr=Depends(get_reranker)):
+    enforce(f"chat:{u.id}", s.chat_rate_per_min)  # le LLM local est la ressource rare
     t = _prepare(cid, body, db, u, ai, emb, s, rr)
     raw = None
     if t.msgs is not None:
@@ -226,6 +249,7 @@ def send_stream(cid: str, body: MessageIn, db: Session = Depends(get_db), u: Use
                 s: Settings = Depends(get_settings), rr=Depends(get_reranker)):
     """Même traitement que /messages, mais la réponse arrive au fil de l'eau (Server-Sent Events).
     Événements : « delta » (texte), « done » (message final enregistré, citations nettoyées), « error »."""
+    enforce(f"chat:{u.id}", s.chat_rate_per_min)
     t = _prepare(cid, body, db, u, ai, emb, s, rr)  # droits / limites / 404 / 413 : erreurs HTTP normales, avant le flux
     bind, tenant_id, user_id = db.get_bind(), u.tenant_id, u.id
 

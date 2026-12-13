@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Badge, Button, Card, ErrorBanner, PageTitle, Spinner, inputCls } from '../components/ui'
 import { api } from '../services/api'
-import type { AiStatus, DataSource, Job } from '../types'
+import type { AiStatus, DataSource, Health, Job } from '../types'
 
 const M0 = { name: '', azure_tenant_id: '', client_id: '', client_secret: '', mailboxes: '', days: 90, extra_acl: '', allow_external: false }
 
@@ -22,7 +22,29 @@ function AiCard({ s }: { s: AiStatus }) {
   )
 }
 
+const LEVEL = { ok: ['ok', 'OK'], warn: ['warn', 'Attention'], off: ['warn', 'Non configuré'], error: ['err', 'Problème'] } as const
+
+export function HealthCard({ h }: { h: Health }) {
+  return (
+    <Card>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="font-medium">Santé du système</h2>
+        <Badge tone={LEVEL[h.status][0]}>{h.status === 'ok' ? 'Tout fonctionne' : h.status === 'warn' ? 'À surveiller' : 'Action requise'}</Badge>
+      </div>
+      <ul className="divide-y divide-zinc-100 text-sm dark:divide-white/5" aria-label="Contrôles de santé">
+        {h.checks.map((c) => (
+          <li key={c.id} className="flex items-start justify-between gap-3 py-2">
+            <div><p className="font-medium">{c.label}</p><p className="text-zinc-500">{c.detail}</p></div>
+            <Badge tone={LEVEL[c.level][0]}>{LEVEL[c.level][1]}</Badge>
+          </li>))}
+      </ul>
+      {h.backup?.last_file && <p className="mt-2 text-xs text-zinc-400">Dernier fichier : {h.backup.last_file} · sauvegarde quotidienne à {h.backup.schedule} · copiez le dossier « backups » hors du serveur.</p>}
+    </Card>
+  )
+}
+
 export function Admin() {
+  const [health, setHealth] = useState<Health | null>(null)
   const [ai, setAi] = useState<AiStatus | null>(null)
   const [sources, setSources] = useState<DataSource[]>([])
   const [jobs, setJobs] = useState<Job[]>([])
@@ -33,6 +55,7 @@ export function Admin() {
   const [secretFor, setSecretFor] = useState<{ id: string; value: string } | null>(null)
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
 
+  useEffect(() => { api.health().then(setHealth).catch(() => setHealth(null)) }, [])
   const load = useCallback(async () => {
     try {
       const [a, s, j] = await Promise.all([api.aiStatus(), api.sources(), api.jobs()])
@@ -66,6 +89,7 @@ export function Admin() {
     <div className="mx-auto max-w-4xl space-y-5 p-6">
       <PageTitle title="Administration" />
       <ErrorBanner message={err} />
+      {health && <HealthCard h={health} />}
       {ai && <AiCard s={ai} />}
       <Card>
         <h2 className="mb-3 font-medium">Sources documentaires</h2>

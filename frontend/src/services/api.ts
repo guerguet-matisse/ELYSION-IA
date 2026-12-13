@@ -1,4 +1,4 @@
-import type { AdminUser, ChatFile, Comparison, Dashboard, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
+import type { Health, AdminUser, ChatFile, Comparison, Dashboard, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
 
 const BASE = '/api/v1'
 const CSRF = { 'X-Requested-With': 'elysion' }
@@ -141,6 +141,9 @@ export const api = {
   conversations: () => request<Conversation[]>('GET', '/conversations'),
   createConversation: () => request<Conversation>('POST', '/conversations'),
   deleteConversation: (id: string) => request<void>('DELETE', `/conversations/${id}`),
+  feedback: (cid: string, mid: string, rating: -1 | 0 | 1, comment = '') =>
+    request<void>('PUT', `/conversations/${cid}/messages/${mid}/feedback`, { rating, comment }),
+  oidcConfig: () => request<{ enabled: boolean; label: string; tenant: string }>('GET', '/auth/oidc/config'),
   messages: (id: string) => request<Message[]>('GET', `/conversations/${id}/messages`),
   send: (id: string, content: string, use_documents: boolean, general_fallback = false) =>
     request<Message>('POST', `/conversations/${id}/messages`, { content, use_documents, general_fallback }),
@@ -152,5 +155,6 @@ export const api = {
     request<DataSource>('POST', '/data-sources', { ...b, kind: 'filesystem' }),
   indexSource: (id: string) => request<Job>('POST', `/data-sources/${id}/index`),
   jobs: () => request<Job[]>('GET', '/indexing-jobs'),
+  health: () => request<Health>('GET', '/admin/health'),
   aiStatus: () => request<AiStatus>('GET', '/admin/ai/status'),
 }

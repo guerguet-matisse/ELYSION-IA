@@ -38,7 +38,38 @@ function Sources({ sources, onOpen }: { sources: Source[]; onOpen: (s: Source) =
   )
 }
 
-function Assistant({ m, onOpen }: { m: Message; onOpen: (s: Source) => void }) {
+function Feedback({ cid, m }: { cid: string; m: Message }) {
+  const [rating, setRating] = useState<number | null>(m.feedback ?? null)
+  const [asking, setAsking] = useState(false)
+  const [comment, setComment] = useState('')
+  const [sent, setSent] = useState(false)
+  const send = (r: -1 | 0 | 1, c = '') => api.feedback(cid, m.id, r, c).then(() => setRating(r || null)).catch(() => undefined)
+  const vote = (r: -1 | 1) => {
+    const next = rating === r ? 0 : r
+    setSent(false); setAsking(next === -1); setComment('')
+    void send(next)
+  }
+  const btn = (r: -1 | 1, label: string) => (
+    <button aria-label={label} aria-pressed={rating === r} onClick={() => vote(r)}
+      className={`rounded-md p-1 transition ${rating === r ? (r > 0 ? 'text-emerald-600' : 'text-amber-600') : 'text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-white/5'}`}>
+      <Icon name={r > 0 ? 'up' : 'down'} className="size-3.5" /></button>)
+  return (<>
+    {btn(1, 'Réponse utile')}{btn(-1, 'Réponse à améliorer')}
+    {sent && <span className="text-[11px] text-zinc-400">Merci pour votre retour</span>}
+    {asking && (
+      <form className="mt-2 flex w-full flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void send(-1, comment.trim()).then(() => { setAsking(false); setSent(true) }) }}>
+        <label className="text-xs text-zinc-500" htmlFor={`fb-${m.id}`}>Qu’est-ce qui n’allait pas ? (facultatif — visible par l’administrateur, sans votre question ni la réponse)</label>
+        <textarea id={`fb-${m.id}`} maxLength={500} rows={2} value={comment} onChange={(e) => setComment(e.target.value)}
+          className="w-full resize-none rounded-lg border border-zinc-200 bg-white p-2 text-sm dark:border-white/10 dark:bg-zinc-900" placeholder="Ex. : montant erroné, mauvaise source…" />
+        <div className="flex gap-2">
+          <button type="submit" className="rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-medium text-white dark:bg-white dark:text-zinc-900">Envoyer</button>
+          <button type="button" onClick={() => setAsking(false)} className="rounded-md px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5">Ignorer</button>
+        </div>
+      </form>)}
+  </>)
+}
+
+function Assistant({ m, cid, onOpen }: { m: Message; cid?: string; onOpen: (s: Source) => void }) {
   const [copied, setCopied] = useState(false)
   const general = m.content.startsWith(GENERAL_PREFIX)
   const body = general ? m.content.split('\n\n').slice(1).join('\n\n') : m.content
@@ -50,8 +81,11 @@ function Assistant({ m, onOpen }: { m: Message; onOpen: (s: Source) => void }) {
         {general && <div className="mb-2"><Badge tone="warn">Culture générale · aucun document de l’entreprise</Badge></div>}
         <RichText text={body} onCite={m.sources?.length ? cite : undefined} />
         {m.sources?.length > 0 && <Sources sources={m.sources} onOpen={onOpen} />}
-        <button onClick={() => { void navigator.clipboard?.writeText(body); setCopied(true); setTimeout(() => setCopied(false), 1200) }}
-          className="mt-2 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-white/5"><Icon name="copy" className="size-3.5" />{copied ? 'Copié' : 'Copier'}</button>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          <button onClick={() => { void navigator.clipboard?.writeText(body); setCopied(true); setTimeout(() => setCopied(false), 1200) }}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-white/5"><Icon name="copy" className="size-3.5" />{copied ? 'Copié' : 'Copier'}</button>
+          {cid && m.id !== 'live' && <Feedback cid={cid} m={m} />}
+        </div>
       </div>
     </div>
   )
@@ -175,7 +209,7 @@ export function Chat() {
             <div className="mx-auto max-w-3xl space-y-7 px-6 py-8">
               {messages.map((m) => m.role === 'user' ? (
                 <div key={m.id} className="fade-in flex justify-end"><div className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-zinc-900 px-4 py-2.5 text-[14.5px] text-white dark:bg-white dark:text-zinc-900">{m.content}</div></div>
-              ) : <Assistant key={m.id} m={m} onOpen={setViewer} />)}
+              ) : <Assistant key={m.id} m={m} cid={current ?? undefined} onOpen={setViewer} />)}
               {busy && !messages.some((x) => x.id === 'live') && (
                 <div className="flex items-center gap-3"><Logo size={26} /><span className="flex items-center gap-1 text-sm text-zinc-400" aria-label="ELYSION réfléchit…">
                   <span className="dot size-1.5 rounded-full bg-violet-500" /><span className="dot size-1.5 rounded-full bg-violet-500" /><span className="dot size-1.5 rounded-full bg-violet-500" /></span></div>

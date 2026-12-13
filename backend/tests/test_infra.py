@@ -41,7 +41,7 @@ def test_compose_exposure_and_isolation():
 
 def test_compose_hardening_and_ordering():
     sv = COMPOSE["services"]
-    for n in ("backend", "migrate", "web"):
+    for n in ("backend", "migrate", "web", "backup"):
         assert sv[n]["read_only"] is True and sv[n]["cap_drop"] == ["ALL"] and "no-new-privileges:true" in sv[n]["security_opt"], n
     assert sv["migrate"]["command"] == ["alembic", "upgrade", "head"] and sv["migrate"]["restart"] == "no"
     assert sv["backend"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
@@ -79,7 +79,8 @@ def test_generated_env_is_valid_for_the_container_settings(mode, monkeypatch):
     assert re.fullmatch(r"[A-Za-z0-9_-]{32}", e["ELYSION_DB_PASSWORD"])  # sûr dans une URL
     Fernet(e["ELYSION_VAULT_KEYS"].encode())
     assert len(e["ELYSION_SECRET_KEY"]) >= 48
-    compose_only = {"ELYSION_DB_PASSWORD", "ELYSION_DOCS_DIR", "ELYSION_HTTP_PORT", "ELYSION_HTTPS_PORT"}
+    compose_only = {"ELYSION_DB_PASSWORD", "ELYSION_DOCS_DIR", "ELYSION_HTTP_PORT", "ELYSION_HTTPS_PORT",
+                    "ELYSION_BACKUP_KEY", "ELYSION_BACKUP_DIR", "ELYSION_BACKUP_TIME", "ELYSION_BACKUP_KEEP", "ELYSION_TZ"}
     for k in set(e) - compose_only:  # aucune variable inconnue de l'application (fautes de frappe)
         assert k.removeprefix("ELYSION_").lower() in Settings.model_fields, k
     for k, v in {**e, **{k: str(v) for k, v in COMPOSE["services"]["backend"]["environment"].items()}}.items():

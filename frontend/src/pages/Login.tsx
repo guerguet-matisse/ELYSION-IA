@@ -1,7 +1,19 @@
-import { useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Navigate, useSearchParams } from 'react-router-dom'
+import { api } from '../services/api'
 import { Button, ErrorBanner, Logo, inputCls } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
+
+const SSO_ERRORS: Record<string, string> = {
+  state: 'La connexion a expiré ou a été interrompue. Réessayez.',
+  denied: 'Connexion annulée.',
+  unknown_user: 'Aucun compte ELYSION n’est associé à cette adresse. Contactez votre administrateur.',
+  disabled: 'Votre compte est désactivé. Contactez votre administrateur.',
+  conflict: 'Ce compte est déjà lié à une autre identité. Contactez votre administrateur.',
+  domain: 'Le domaine de votre adresse n’est pas autorisé.',
+  no_email: 'Votre compte ne fournit pas d’adresse e-mail.',
+  unavailable: 'Le service de connexion est momentanément indisponible. Réessayez plus tard.',
+}
 
 export function Login() {
   const { user, login } = useAuth()
@@ -10,6 +22,10 @@ export function Login() {
   const [password, setPassword] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [params] = useSearchParams()
+  const [sso, setSso] = useState<{ enabled: boolean; label: string } | null>(null)
+  const ssoErr = params.get('sso_error')
+  useEffect(() => { api.oidcConfig().then(setSso).catch(() => setSso(null)) }, [])
   if (user) return <Navigate to="/" replace />
 
   async function submit(e: FormEvent) {
@@ -41,6 +57,12 @@ export function Login() {
           <div className="mb-8 flex items-center gap-3 lg:hidden"><Logo /><span className="text-lg font-semibold">ELYSION</span></div>
           <h1 className="text-2xl font-semibold tracking-tight">Connexion</h1>
           <p className="mb-7 mt-1 text-sm text-zinc-500">Accédez à l’espace de votre entreprise.</p>
+          {ssoErr && <div className="mb-4"><ErrorBanner message={SSO_ERRORS[ssoErr] ?? 'La connexion unique a échoué. Contactez votre administrateur.'} /></div>}
+          {sso?.enabled && (<>
+            <a href="/api/v1/auth/oidc/start" className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-white text-sm font-medium shadow-sm transition hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-900 dark:hover:bg-zinc-800">
+              Se connecter avec {sso.label}</a>
+            <div className="my-5 flex items-center gap-3 text-xs text-zinc-400"><span className="h-px flex-1 bg-zinc-200 dark:bg-white/10" />ou avec un mot de passe<span className="h-px flex-1 bg-zinc-200 dark:bg-white/10" /></div>
+          </>)}
           <form onSubmit={submit} className="space-y-4">
             <label className="block text-sm font-medium">Entreprise<input className={inputCls + ' mt-1.5 h-10'} value={tenant} onChange={(e) => setTenant(e.target.value)} required autoFocus={!tenant} /></label>
             <label className="block text-sm font-medium">E-mail<input className={inputCls + ' mt-1.5 h-10'} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></label>

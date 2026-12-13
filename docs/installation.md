@@ -43,11 +43,53 @@ Ouvrez https://localhost (avertissement du navigateur avec un certificat auto-si
 `deploy_check` affiche le mode effectif et les sources concernées.
 
 ## 4. Exploitation
-- **Sauvegarde** : `python infrastructure/scripts/backup.py --keep 14` (à planifier : Planificateur de tâches Windows / cron). Garde aussi `.env` et `certs/`.
-- **Restauration** : `python infrastructure/scripts/restore.py backups/elysion-AAAAMMJJ-HHMMSS.dump --yes` (arrête l'API pendant l'opération).
+- **Sauvegardes automatiques** : le service `backup` sauvegarde la base chaque jour à `ELYSION_BACKUP_TIME` (02:30 par défaut), **chiffre** le fichier (AES-256-GCM, clé `ELYSION_BACKUP_KEY`), le **relit entièrement** pour vérifier qu'il est restaurable, puis garde les `ELYSION_BACKUP_KEEP` derniers (14) dans `./backups`. Au démarrage, une sauvegarde est faite tout de suite si la dernière a plus de 26 h. État visible dans **Administration → Santé du système**.
+  - Copiez régulièrement le dossier `backups` **hors du serveur** (disque externe, NAS, autre site), ainsi que `.env` et `certs/` : sans `ELYSION_BACKUP_KEY`, les sauvegardes sont **définitivement illisibles**.
+  - Serveur Linux : le service écrit avec l'utilisateur 999 → `sudo chown 999 backups` une fois.
+- **Sauvegarde immédiate** (avant une mise à jour) : `docker compose exec backup python3 /app/backupd.py --once` ou `python infrastructure/scripts/backup.py` (chiffrée si la clé est dans `.env`).
+- **Restauration** : `python infrastructure/scripts/restore.py backups/elysion-AAAAMMJJ-HHMMSS.dump.enc --yes` — la clé et l'intégrité sont vérifiées **avant** d'arrêter l'API ; les anciennes sauvegardes `.dump` (non chiffrées) restent acceptées.
+- **Supervision** : `docker compose exec backend python -m app.cli health` (code de sortie 0 = ok, 1 = attention, 2 = problème), à brancher sur votre outil de supervision ou le Planificateur de tâches.
 - **Mise à jour** : sauvegarde, puis `docker compose up -d --build` (les migrations s'appliquent automatiquement via le service `migrate`).
 - **Journaux** : `docker compose logs -f backend web`.
 - **Rotation de la clé du coffre** : voir `docs/microsoft365.md`.
 
 ## Sécurité du déploiement
 Seul Nginx est exposé (80→HTTPS, 443) ; PostgreSQL est sur un réseau interne sans accès extérieur. Conteneurs en lecture seule, sans privilèges, utilisateurs non root. TLS 1.2/1.3, HSTS, CSP, limite de corps 1 Mo, limite de débit sur la connexion à l'entrée, IP client réécrite par le proxy (non usurpable). Le backend refuse de démarrer en production sans cookies sécurisés, sur SQLite, ou avec une IA externe en mode on-premise.
+
+## Mise à jour vers la v1.3 (installation existante)
+```powershell
+python infrastructure/scripts/backup.py                          # sauvegarde de sécurité (non chiffrée : la clé n'existe pas encore)
+python infrastructure/scripts/init_env.py --add-backup-key       # ajoute ELYSION_BACKUP_KEY à .env (rien d'autre n'est modifié)
+docker compose up -d --build                                     # migration 0004 + nouveau service « backup »
+docker compose exec backend python -m app.cli health
+```
+Copiez ensuite le nouveau `.env` hors du serveur.
+
+## Qualité des réponses : banc d'évaluation
+```powershell
+docker compose exec backend python -m app.cli eval                # questions de la démo (entreprise « Atelier Lumen (démo) »)
+docker compose exec backend python -m app.cli eval --no-llm       # recherche et droits seulement (quelques secondes)
+docker compose exec backend python -m app.cli eval /data/docs/questions.jsonl --tenant "Mon entreprise" --json /tmp/rapport.json
+```
+Chaque question est rejouée dans le vrai pipeline (droits de l'utilisateur indiqué, recherche, modèle), sans rien enregistrer. Le rapport indique le score, les sources retrouvées et citées, les termes attendus, et signale toute **fuite de droits** (code de sortie 2). Format d'une ligne :
+```json
+{"question": "Quel est le délai d'intervention du contrat Dupont ?", "as": "employe@entreprise.fr", "expect_sources": ["contrat_dupont"], "expect_terms": ["48 heures|48 h"], "forbid_sources": ["budget_2026"]}
+```
+Les avis 👍/👎 des utilisateurs (Tableau de bord → Satisfaction) aident à choisir les questions à ajouter.
+
+## Connexion unique Microsoft (Entra ID)
+1. Portail Azure → **Microsoft Entra ID → Inscriptions d'applications → Nouvelle inscription** : « ELYSION », comptes de **cet annuaire uniquement**, URI de redirection *Web* : `https://<votre-serveur>/api/v1/auth/oidc/callback`.
+2. **Certificats et secrets** → nouveau secret client (notez la valeur et la date d'expiration).
+3. Ajoutez à `.env` (puis `docker compose up -d`) :
+```ini
+ELYSION_DEPLOYMENT_MODE=hybrid                 # Entra ID est un service cloud (en on-premise : ADFS ou Keycloak sur site)
+ELYSION_OIDC_ISSUER=https://login.microsoftonline.com/<ID de l'annuaire>/v2.0
+ELYSION_OIDC_CLIENT_ID=<ID d'application>
+ELYSION_OIDC_CLIENT_SECRET=<valeur du secret>
+ELYSION_OIDC_TENANT=<nom de l'entreprise dans ELYSION>
+ELYSION_OIDC_REDIRECT_URI=https://<votre-serveur>/api/v1/auth/oidc/callback
+# ELYSION_OIDC_ALLOWED_DOMAINS=["entreprise.fr"]
+# ELYSION_OIDC_AUTO_CREATE=true                # sinon : seuls les comptes déjà créés dans ELYSION peuvent se connecter
+# ELYSION_OIDC_DEFAULT_ROLE=employe
+```
+Le bouton « Se connecter avec Microsoft » apparaît sur la page de connexion. À la première connexion, le compte ELYSION de même adresse est lié à l'identité Microsoft (identifiant immuable `oid`) ; les rôles restent gérés dans ELYSION. Seule l'authentification passe par Microsoft : aucun document ni e-mail n'est transmis.
