@@ -21,6 +21,14 @@ docker compose exec backend python -m app.cli create-tenant "MonEntreprise" admi
 docker compose exec backend python -m app.deploy_check        # 0 échec attendu
 python infrastructure/scripts/smoke.py                        # tests de fumée HTTPS
 ```
+Recommandé une fois (le serveur doit avoir accès à Internet ; ~600 Mo, conservé dans le volume `models`) :
+```powershell
+docker compose exec backend python -m app.cli fetch-reranker     # modèle de reranking (meilleure pertinence)
+```
+Sans ce modèle, ELYSION fonctionne normalement, sans reclassement des résultats. Serveur sans Internet : lancez la commande sur une machine connectée et copiez le volume `models`.
+
+**Démonstration commerciale** : `docker compose exec backend python -m app.cli seed-demo` crée l'entreprise fictive « Atelier Lumen (démo) » et affiche les identifiants (direction / compta / employé). Pour la retirer, supprimez ses sources dans Administration ou utilisez une installation dédiée.
+
 Ouvrez https://localhost (avertissement du navigateur avec un certificat auto-signé). Dans Administration, les sources de documents se déclarent avec le chemin **`/data/docs/...`** (le dossier vu depuis le conteneur, en lecture seule).
 
 ## 3. Les deux modes

@@ -6,6 +6,7 @@ from app.models import Document, DocumentChunk, User
 from app.services.ai.base import AIError
 from app.services.ai.embeddings import Embedder
 from app.services.search.access import visible_documents
+from app.services.search.rerank import rerank
 from app.services.search.text import tokenize
 
 CAND = 20  # candidats par méthode avant fusion
@@ -21,6 +22,7 @@ class Hit:
     cos: float | None = None
     lex: float | None = None
     score: float = 0.0
+    rerank: float | None = None
 
 
 def _cols():
@@ -111,9 +113,13 @@ def fuse(vec: list[Hit], lex: list[Hit], min_cos: float, top_k: int, per_doc: in
     return out[:top_k]
 
 
-def hybrid_search(db: Session, u: User, query: str, embedder: Embedder | None, top_k: int, min_cos: float):
-    """→ (hits, degraded, documents_visibles_par_id). ACL appliquées avant toute lecture de chunk."""
-    docs = {d.id: d for d in visible_documents(db, u, indexed_only=True)}
+def hybrid_search(db: Session, u: User, query: str, embedder: Embedder | None, top_k: int, min_cos: float,
+                  reranker=None, candidates: int = 18, min_rerank: float | None = None,
+                  conversation_id: str | None = None, only: set[str] | None = None):
+    """→ (hits, degraded, documents_visibles_par_id). ACL appliquées avant toute lecture de chunk.
+    only : restreint la recherche à ces documents (toujours parmi ceux autorisés)."""
+    docs = {d.id: d for d in visible_documents(db, u, indexed_only=True, conversation_id=conversation_id)
+            if only is None or d.id in only}
     if not docs:
         return [], False, docs
     ids = list(docs)
@@ -127,4 +133,8 @@ def hybrid_search(db: Session, u: User, query: str, embedder: Embedder | None, t
         degraded = True
     vec = r.vector(db, u.tenant_id, ids, qvec) if qvec else []
     lex = r.lexical(db, u.tenant_id, ids, query)
-    return fuse(vec, lex, min_cos, top_k), degraded, docs
+    if reranker is None:
+        return fuse(vec, lex, min_cos, top_k), degraded, docs
+    pool = fuse(vec, lex, min_cos, max(candidates, top_k), per_doc=4)  # plus large : le modèle fait le tri final
+    hits, _ = rerank(reranker, query, pool, top_k, min_rerank)
+    return hits, degraded, docs

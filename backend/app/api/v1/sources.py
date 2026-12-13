@@ -81,7 +81,7 @@ def set_secret(sid: str, b: SecretIn, db: Session = Depends(get_db), u: User = D
 
 @router.get("/data-sources", response_model=list[SourceOut])
 def list_sources(db: Session = Depends(get_db), u: User = Depends(admin)):
-    return db.scalars(select(DataSource).where(DataSource.tenant_id == u.tenant_id)).all()
+    return db.scalars(select(DataSource).where(DataSource.tenant_id == u.tenant_id, DataSource.kind != "upload")).all()
 
 
 @router.delete("/data-sources/{sid}", status_code=204)
@@ -104,6 +104,16 @@ def run_index(sid: str, db: Session = Depends(get_db), u: User = Depends(admin),
               graph_factory=Depends(get_graph_factory)):
     src = _src(db, u, sid)
     max_bytes = s.max_file_mb * 1024 * 1024
+    if src.kind == "upload":
+        raise HTTPException(400, "Les fichiers joints aux conversations sont indexés à l'envoi")
+    if src.kind == "demo":  # contenu intégré : on complète seulement les embeddings manquants
+        from app.services.documents.indexer import embed_pending
+        from app.security.sessions import now as _now
+        job = IndexingJob(tenant_id=u.tenant_id, data_source_id=src.id, status="done", started_at=_now())
+        done, left, err = embed_pending(db, src, emb, s.embed_batch) if emb else (0, 0, "pas d'embeddings")
+        job.stats, job.error, job.finished_at = {"embedded": done, "embed_pending": left}, err, _now()
+        db.add(job); db.commit()
+        return job
     if src.kind == "m365":
         _need_cloud(s)
         try:

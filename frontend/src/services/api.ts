@@ -1,4 +1,4 @@
-import type { AdminUser, Comparison, Dashboard, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
+import type { AdminUser, ChatFile, Comparison, Dashboard, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User } from '../types'
 
 const BASE = '/api/v1'
 const CSRF = { 'X-Requested-With': 'elysion' }
@@ -37,12 +37,13 @@ function detail(body: unknown, fallback: string): string {
 
 async function request<T>(method: string, path: string, body?: unknown, auth = true, retried = false): Promise<T> {
   const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const form = body instanceof FormData
+  if (body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const token = getToken()
   if (auth && token) headers.Authorization = `Bearer ${token}`
   let res: Response
   try {
-    res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body) })
   } catch {
     throw new ApiError(0, 'Serveur injoignable')
   }
@@ -102,6 +103,9 @@ async function streamPost<T>(path: string, body: unknown, onDelta: (t: string) =
 }
 
 export const api = {
+  files: (cid: string) => request<ChatFile[]>('GET', `/conversations/${cid}/files`),
+  uploadFile: (cid: string, file: File) => { const f = new FormData(); f.append('file', file); return request<ChatFile>('POST', `/conversations/${cid}/files`, f) },
+  deleteFile: (cid: string, fid: string) => request<void>('DELETE', `/conversations/${cid}/files/${fid}`),
   sendStream: (id: string, content: string, use_documents: boolean, general_fallback: boolean, onDelta: (t: string) => void) =>
     streamPost<Message>(`/conversations/${id}/messages/stream`, { content, use_documents, general_fallback }, onDelta),
   compare: (a: string, b: string, summarize = false) => request<Comparison>('POST', '/documents/compare', { a, b, summarize }),

@@ -80,6 +80,8 @@ const P: Record<string, string> = {
   plus: 'M12 5v14M5 12h14', send: 'M5 12h14m-6-6 6 6-6 6', copy: 'M9 9h11v11H9zM5 15V4h11', logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   trash: 'M5 7h14M10 7V4h4v3m-7 0 1 13h8l1-13',
   chart: 'M4 20V10m6 10V4m6 16v-7m4 7H3',
+  clip: 'M20 11.5 12.5 19a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 16.7a1.7 1.7 0 0 1-2.4-2.4L14.5 7.6',
+  x: 'M6 6l12 12M18 6 6 18',
 }
 export const Icon = ({ name, className = 'size-4' }: { name: keyof typeof P | string; className?: string }) => (
   <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[name]} /></svg>

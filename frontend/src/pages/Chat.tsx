@@ -4,7 +4,7 @@ import { DocViewer } from '../components/DocViewer'
 import { RichText } from '../components/RichText'
 import { useAuth } from '../hooks/useAuth'
 import { api } from '../services/api'
-import type { Conversation, Message, Source } from '../types'
+import type { ChatFile, Conversation, Message, Source } from '../types'
 
 type Mode = 'auto' | 'docs' | 'general'
 const MODES: { id: Mode; label: string; hint: string }[] = [
@@ -19,6 +19,8 @@ const SUGGESTIONS = [
   { t: 'Question générale', q: 'Rédige un e-mail de relance poli pour un devis' },
 ]
 const GENERAL_PREFIX = 'ℹ️ '
+const ACCEPT = '.pdf,.docx,.xlsx,.pptx,.txt,.csv,.png,.jpg,.jpeg,.tif,.tiff,.bmp'
+const kb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} Ko` : `${(n / 1024 / 1024).toFixed(1)} Mo`)
 
 function Sources({ sources, onOpen }: { sources: Source[]; onOpen: (s: Source) => void }) {
   return (
@@ -65,6 +67,10 @@ export function Chat() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [viewer, setViewer] = useState<Source | null>(null)
+  const [files, setFiles] = useState<ChatFile[]>([])
+  const [uploading, setUploading] = useState<string[]>([])
+  const [drag, setDrag] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
 
@@ -76,9 +82,30 @@ export function Chat() {
 
   async function open(id: string) {
     setCurrent(id); setErr(null)
-    try { setMessages(await api.messages(id)) } catch (e) { setErr((e as Error).message) }
+    try { const [m, f] = await Promise.all([api.messages(id), api.files(id)]); setMessages(m); setFiles(f) } catch (e) { setErr((e as Error).message) }
   }
-  function fresh() { setCurrent(null); setMessages([]); setErr(null); input.current?.focus() }
+  function fresh() { setCurrent(null); setMessages([]); setFiles([]); setErr(null); input.current?.focus() }
+
+  async function attach(list: FileList | File[] | null) {
+    const arr = Array.from(list ?? [])
+    if (!arr.length) return
+    setErr(null)
+    let id = current
+    try {
+      if (!id) { id = (await api.createConversation()).id; setCurrent(id); refresh() }
+    } catch (e) { setErr((e as Error).message); return }
+    for (const f of arr) {
+      if (f.size > 10 * 1024 * 1024) { setErr(`« ${f.name} » dépasse 10 Mo`); continue }
+      setUploading((u) => [...u, f.name])
+      try { const r = await api.uploadFile(id, f); setFiles((x) => [...x, r]) }
+      catch (e) { setErr(`« ${f.name} » : ${(e as Error).message}`) }
+      finally { setUploading((u) => u.filter((n) => n !== f.name)) }
+    }
+  }
+  async function detach(fid: string) {
+    if (!current) return
+    try { await api.deleteFile(current, fid); setFiles((x) => x.filter((f) => f.id !== fid)) } catch (e) { setErr((e as Error).message) }
+  }
   async function remove(id: string) {
     try { await api.deleteConversation(id); if (id === current) fresh(); refresh() } catch (e) { setErr((e as Error).message) }
   }
@@ -161,20 +188,38 @@ export function Chat() {
         <div className="px-6 pb-5 pt-2">
           <div className="mx-auto max-w-3xl">
             <ErrorBanner message={err} />
-            <div className="mt-2 rounded-2xl border border-zinc-200/90 bg-white p-2 shadow-[0_8px_30px_rgba(0,0,0,.06)] transition focus-within:border-violet-300 focus-within:ring-4 focus-within:ring-violet-500/10 dark:border-white/10 dark:bg-zinc-900">
+            <div onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); attach(e.dataTransfer.files) }}
+              className={`mt-2 rounded-2xl border bg-white p-2 shadow-[0_8px_30px_rgba(0,0,0,.06)] transition focus-within:border-violet-300 focus-within:ring-4 focus-within:ring-violet-500/10 dark:bg-zinc-900 ${drag ? 'border-violet-400 ring-4 ring-violet-500/15' : 'border-zinc-200/90 dark:border-white/10'}`}>
+              {(files.length > 0 || uploading.length > 0) && (
+                <div className="flex flex-wrap gap-1.5 px-1.5 pb-1.5 pt-1" aria-label="Fichiers joints">
+                  {files.map((f) => (
+                    <span key={f.id} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 py-1 pl-2 pr-1 text-xs dark:border-white/10 dark:bg-white/5">
+                      <Icon name="doc" className="size-3.5 text-violet-500" /><span className="max-w-[180px] truncate font-medium">{f.filename}</span>
+                      <span className="text-zinc-400">{kb(f.size)}{f.ocr ? ' · OCR' : ''}</span>
+                      <button aria-label={`Retirer ${f.filename}`} onClick={() => detach(f.id)} className="rounded p-0.5 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-white/10"><Icon name="x" className="size-3" /></button>
+                    </span>))}
+                  {uploading.map((n) => (
+                    <span key={n} className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-violet-300 py-1 pl-2 pr-2 text-xs text-zinc-500">
+                      <span className="size-3 animate-spin rounded-full border-2 border-zinc-300 border-t-violet-600" />{n} · lecture…</span>))}
+                </div>)}
               <textarea ref={input} aria-label="Message" rows={1} className="block max-h-[200px] w-full resize-none bg-transparent px-2.5 py-2 text-[14.5px] outline-none placeholder:text-zinc-400"
-                placeholder="Posez votre question…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} maxLength={8000} />
+                placeholder={files.length ? 'Posez une question sur vos fichiers…' : 'Posez votre question… (ou glissez un fichier ici)'} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} maxLength={8000} />
               <div className="flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-1.5">
+                <input ref={picker} type="file" multiple accept={ACCEPT} className="hidden" aria-label="Joindre un fichier" onChange={(e) => { attach(e.target.files); e.target.value = '' }} />
+                <button onClick={() => picker.current?.click()} title="Joindre un fichier (PDF, Word, Excel, image… 10 Mo max.)" aria-label="Joindre un fichier"
+                  className="flex size-8 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/10 dark:hover:text-white"><Icon name="clip" /></button>
                 <div role="radiogroup" aria-label="Mode de réponse" className="flex rounded-lg bg-zinc-100 p-0.5 dark:bg-white/5">
                   {MODES.map((x) => (
                     <button key={x.id} role="radio" aria-checked={mode === x.id} title={x.hint} onClick={() => setMode(x.id)}
                       className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${mode === x.id ? 'bg-white text-zinc-900 shadow-sm dark:bg-white/15 dark:text-white' : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}`}>{x.label}</button>))}
                 </div>
+                </div>
                 <button onClick={() => send()} disabled={busy || !text.trim()} aria-label="Envoyer"
                   className="flex size-8 items-center justify-center rounded-lg bg-zinc-900 text-white transition hover:bg-zinc-700 disabled:opacity-30 dark:bg-white dark:text-zinc-900"><Icon name="send" /></button>
               </div>
             </div>
-            <p className="mt-2 text-center text-[11px] text-zinc-400">{MODES.find((x) => x.id === mode)!.hint} · Entrée pour envoyer, Maj+Entrée pour un saut de ligne</p>
+            <p className="mt-2 text-center text-[11px] text-zinc-400">{files.length ? 'Vos fichiers joints sont lus en priorité, et ne sont visibles que dans cette conversation' : MODES.find((x) => x.id === mode)!.hint} · Entrée pour envoyer, Maj+Entrée pour un saut de ligne</p>
           </div>
         </div>
       </div>

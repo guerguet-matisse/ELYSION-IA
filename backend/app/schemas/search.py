@@ -10,6 +10,7 @@ class SearchHit(BaseModel):
     cos: float | None
     lex: float | None
     score: float
+    rerank: float | None = None
 
 
 class SearchOut(BaseModel):

@@ -42,6 +42,8 @@ def db():
 
 @pytest.fixture
 def client(db):
+    from app.services.search.rerank import get_reranker
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_reranker] = lambda: None  # pas de modèle réel en test (activé explicitement si besoin)
     return TestClient(app)

@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     embed_batch: int = 16
     rag_top_k: int = 6
     rag_min_cosine: float = 0.45
+    reranker: str = "fastembed"  # fastembed | none
+    rerank_model: str = "BAAI/bge-reranker-v2-m3-int8"  # multilingue (français), quantifié
+    rerank_cache_dir: str = ""  # dossier persistant du modèle (Docker : /models)
+    rerank_candidates: int = 18  # candidats relus par le modèle avant de garder rag_top_k
+    rerank_min_score: float | None = None  # seuil optionnel de pertinence (score brut du modèle)
     ai_provider: str = "ollama"  # ollama | openai_compat
     cors_origins: list[str] = ["http://localhost:5173"]
 

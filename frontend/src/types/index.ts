@@ -29,3 +29,4 @@ export interface Dashboard {
   org: null | { users: number; active_users_7d: number; sources: number; questions_7d: number; security_events_7d: number; ai_errors_7d: number
     failed_jobs: number; last_index: string | null; activity: { day: string; questions: number; searches: number; logins: number }[] }
 }
+export interface ChatFile { id: string; filename: string; size: number; chunks: number; ocr: boolean; created_at: string }

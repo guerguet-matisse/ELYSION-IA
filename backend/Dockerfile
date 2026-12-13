@@ -4,7 +4,7 @@ WORKDIR /srv
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
-RUN pip install -r requirements.txt && useradd --system --uid 10001 --no-create-home app
+RUN pip install -r requirements.txt && useradd --system --uid 10001 --no-create-home app && mkdir -p /models && chown app /models
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app

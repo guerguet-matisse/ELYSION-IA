@@ -14,7 +14,7 @@
   <img alt="Hébergement" src="https://img.shields.io/badge/h%C3%A9bergement-sur%20vos%20serveurs-7c3aed">
   <img alt="IA" src="https://img.shields.io/badge/IA-locale%20(Ollama)-4f46e5">
   <img alt="Langue" src="https://img.shields.io/badge/langue-fran%C3%A7ais-0ea5e9">
-  <img alt="Statut" src="https://img.shields.io/badge/version-1.1-16a34a">
+  <img alt="Statut" src="https://img.shields.io/badge/version-1.2-16a34a">
 </p>
 
 ---
@@ -66,6 +66,7 @@ Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En
 - Questions en langage naturel, en français
 - Trois modes : *Auto* (documents d'abord, sinon culture générale signalée), *Documents* (strictement sourcé), *Général*
 - Réponses affichées **en temps réel**, au fil de l'écriture
+- **Joignez un fichier** (PDF, Word, Excel, photo de document…) et posez vos questions dessus : il reste privé, visible uniquement dans votre conversation
 - Historique des conversations, citations cliquables, visionneuse du passage source
 
 **Documents**
@@ -73,7 +74,7 @@ Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En
 - **Documents scannés et images** (PNG, JPG, TIFF) lus par reconnaissance de caractères (OCR), en français
 - **Comparaison de deux versions** d'un document : différences ligne par ligne et résumé des changements par l'IA
 - Indexation incrémentale : seuls les fichiers nouveaux ou modifiés sont retraités ; fichiers supprimés retirés de l'index
-- Recherche hybride : mots-clés (insensible aux accents) + sens (recherche sémantique)
+- Recherche hybride : mots-clés (insensible aux accents) + sens (recherche sémantique), puis **reclassement par un modèle spécialisé** (reranking) pour garder les passages les plus pertinents
 
 **E-mails (Microsoft 365)**
 - Connexion en **lecture seule** ; pièces jointes indexées
@@ -93,6 +94,9 @@ Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En
 - Gestion des utilisateurs, rôles et sources depuis l'interface
 - État du moteur IA, suivi des indexations et des erreurs
 - Vérification d'installation en une commande, sauvegardes automatisables
+
+**Démonstration**
+- Entreprise fictive prête à présenter (« Atelier Lumen ») : documents, deux versions d'un contrat, e-mails, trois profils aux droits différents — une commande : `python -m app.cli seed-demo`
 
 **Application de bureau**
 - `ELYSION.exe` pour Windows : raccourci sur le bureau, ouverture dans une fenêtre dédiée
@@ -181,7 +185,7 @@ Désactiver son compte coupe immédiatement toutes ses sessions. Avec Active Dir
 Chaque affirmation tirée de vos documents est accompagnée de sa source, consultable en un clic. Les réponses sans source sont clairement signalées.
 
 **Peut-on l'essayer ?**
-Oui : un pilote sur un périmètre limité (un service, quelques dossiers) permet de mesurer le gain avant tout déploiement.
+Oui : une démonstration sur une entreprise fictive se lance en une commande, puis un pilote sur un périmètre limité (un service, quelques dossiers) permet de mesurer le gain avant tout déploiement.
 
 ---
 
@@ -189,6 +193,7 @@ Oui : un pilote sur un périmètre limité (un service, quelques dossiers) perme
 
 - ✅ **Version 1.0 (pilote)** : assistant sourcé, documents, e-mails Microsoft 365, sécurité et audit, Active Directory, interface, application Windows, déploiement Docker
 - ✅ **Version 1.1** : OCR des documents scannés, comparaison de versions, tableau de bord, réponses en temps réel
+- ✅ **Version 1.2** : fichiers joints à la conversation, reranking, mode démonstration
 - 🔜 Connecteurs Exchange sur site et partages SMB natifs
 - 🔜 Double authentification et SSO
 - 🔜 Indexation en arrière-plan pour les très gros volumes

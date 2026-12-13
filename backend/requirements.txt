@@ -18,3 +18,5 @@ cryptography==51.0.1
 pytesseract==0.3.13
 pypdfium2==5.15.2
 pillow==13.0.0
+python-multipart==0.0.34
+fastembed==0.9.1

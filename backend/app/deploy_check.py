@@ -102,6 +102,20 @@ def run_checks(s: Settings, ollama_transport=None) -> list[tuple[str, str, str]]
                 s.ollama_chat_model + ("" if st["chat_model_available"] else " absent : ollama pull / ollama create"))
             add("embeddings", OK if st["embed_model_available"] else WARN,
                 s.ollama_embed_model + ("" if st["embed_model_available"] else " absent : ollama pull (recherche sémantique indisponible)"))
+    if s.reranker == "fastembed":
+        import os
+        from app.services.search.rerank import FastEmbedReranker, RerankError
+        old = os.environ.get("HF_HUB_OFFLINE"); os.environ["HF_HUB_OFFLINE"] = "1"  # vérifie le cache sans rien télécharger
+        try:
+            FastEmbedReranker(s.rerank_model, s.rerank_cache_dir).scores("test", ["test"])
+            add("reranking", OK, s.rerank_model)
+        except RerankError:
+            add("reranking", WARN, f"{s.rerank_model} absent du cache : python -m app.cli fetch-reranker (sinon, résultats non reclassés)")
+        finally:
+            if old is None:
+                os.environ.pop("HF_HUB_OFFLINE", None)
+            else:
+                os.environ["HF_HUB_OFFLINE"] = old
     if eng is not None:
         eng.dispose()
     return out

@@ -14,7 +14,7 @@ export function mockBackend(routes: Record<string, Handler>) {
   routes = { 'POST /auth/refresh': () => ({ status: 401, json: { detail: 'Session expirée' } }), ...routes }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET'
-    const body = init.body ? JSON.parse(init.body as string) : undefined
+    const body = init.body instanceof FormData ? init.body : init.body ? JSON.parse(init.body as string) : undefined
     const auth = (init.headers as Record<string, string> | undefined)?.Authorization ?? null
     calls.push({ method, url, body, auth })
     const key = `${method} ${url.replace('/api/v1', '').split('?')[0]}`

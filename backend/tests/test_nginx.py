@@ -112,6 +112,9 @@ def test_proxy_overwrites_client_ip_and_limits_body(site):
     assert get(site, "/api/v1/auth/me").status_code == 401
     assert get(site, "/api/v1/auth/login", method="POST", content=b"x" * (2 * 1024 * 1024)).status_code == 413
     assert "/api/v1/auth/login" not in Backend.seen  # jamais transmis au backend
+    assert get(site, "/api/v1/conversations/c1/files", method="POST", content=b"x" * (5 * 1024 * 1024)).status_code != 413  # envoi de fichier
+    assert get(site, "/api/v1/conversations/c1/files", method="POST", content=b"x" * (12 * 1024 * 1024)).status_code == 413
+    assert get(site, "/api/v1/conversations/c1/messages", method="POST", content=b"x" * (2 * 1024 * 1024)).status_code == 413  # ailleurs : 1 Mo
 
 
 def test_a_smoke_script_passes_against_this_setup(site):  # avant le test de limite de débit (même instance)

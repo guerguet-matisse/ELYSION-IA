@@ -68,7 +68,13 @@ Après connexion, créez le rôle « employe » (onglet Sécurité → Rôles �
 - **Tableau de bord** : `GET /dashboard` (chiffres personnels limités à ce que l'utilisateur peut voir ; section entreprise pour `admin:*` / `audit:read`).
 - **Temps réel** : `POST /conversations/{id}/messages/stream` (Server-Sent Events : `delta`, `done`, `error`) ; raisonnement filtré au fil de l'eau ; Nginx sans mise en tampon (`X-Accel-Buffering: no`).
 
+## Version 1.2
+- **Fichiers joints** : `POST/GET /conversations/{id}/files`, `DELETE /conversations/{id}/files/{fid}` (10 Mo, 10 fichiers par conversation, formats indexables + OCR). Stockés comme documents d'une source `upload`, ACL `user:<auteur>`, visibles uniquement dans leur conversation, supprimés avec elle ; jamais envoyés à un fournisseur IA externe.
+- **Reranking** (`services/search/rerank.py`) : cross-encoder ONNX via fastembed (`ELYSION_RERANK_MODEL`, par défaut `BAAI/bge-reranker-v2-m3-int8`, `ELYSION_RERANKER=none` pour désactiver) ; 18 candidats relus, `rag_top_k` conservés ; en cas d'échec, ordre initial (jamais bloquant).
+- **Démo** : `python -m app.cli seed-demo [nom]` (`app/demo.py`).
+
 ## Limites connues
+- v1.2 : le modèle de reranking n'a jamais été exécuté dans mon environnement (téléchargement bloqué) : testé avec un faux modèle et sur le chemin d'échec réel ; latence CPU à mesurer chez vous (quelques centaines de ms à 2 s par question). Les fichiers joints sont traités pendant l'envoi (OCR : quelques secondes par page).
 - v1.1 : l'OCR rend l'indexation des scans lente (quelques secondes par page, indexation toujours synchrone) ; la diffusion n'a pas été testée à travers Nginx dans un vrai navigateur ; comparaison sur le texte indexé (pas la mise en forme), limitée à 20 000 lignes ; le tableau de bord calcule à la volée (prévu pour quelques milliers d'événements par jour).
 - Sprint 8 : images Docker et `docker compose` **non exécutés dans mon environnement** (pas de Docker) ; Nginx validé avec un vrai Nginx 1.24 et la configuration réelle, PostgreSQL 16 + pgvector validé sur un vrai serveur (suite complète, migrations, sauvegarde/restauration), mais pas dans le conteneur `pgvector/pgvector:pg16`. Limiteur de débit applicatif en mémoire : un seul processus backend.
 - Hors MVP (cahier des charges) : OCR/Docling, connecteurs SMB/NAS natifs (monter le partage) et Exchange local, comparaison de documents, tableau de bord, reranker, streaming, 2FA/SSO.

@@ -2,12 +2,13 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from fastapi.responses import StreamingResponse
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.database.session import get_db
-from app.models import AuditLog, Conversation, Message, User
-from app.schemas.chat import ConversationOut, MessageIn, MessageOut
+from app.models import AuditLog, Conversation, DocumentChunk, Message, User
+from app.schemas.chat import ConversationOut, FileOut, MessageIn, MessageOut
 from app.security.acl import require_perm
 from app.security.ratelimit import enforce
 from app.core.config import Settings, get_settings
@@ -16,7 +17,10 @@ from app.services.ai.sanitize import strip_reasoning
 from app.services.ai.embeddings import Embedder, get_embedder
 from app.services.rag.budget import PromptTooLong, fit_prompt
 from app.services.rag.answer import NO_RESULT, SYSTEM_RAG, build_context, finalize, provider_filter
-from app.services.search.retrieval import hybrid_search
+from app.services.search.rerank import get_reranker
+from app.services.documents.extract import ExtractionError
+from app.services.documents.uploads import MAX_BYTES, add_file, conversation_files, remove_files
+from app.services.search.retrieval import Hit, hybrid_search
 from app.services.search.text import is_small_talk
 from app.services.ai.registry import get_provider
 
@@ -63,7 +67,46 @@ def messages(cid: str, db: Session = Depends(get_db), u: User = Depends(require_
 
 @router.delete("/{cid}", status_code=204)
 def delete(cid: str, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
-    db.delete(_conv(db, u, cid)); db.commit()
+    c = _conv(db, u, cid)
+    remove_files(db, conversation_files(db, u, cid))  # les fichiers joints disparaissent avec la conversation
+    db.delete(c); db.commit()
+
+
+@router.get("/{cid}/files", response_model=list[FileOut])
+def list_files(cid: str, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
+    _conv(db, u, cid)
+    return [_fout(d) for d in conversation_files(db, u, cid)]
+
+
+@router.post("/{cid}/files", response_model=FileOut, status_code=201)
+async def upload_file(cid: str, file: UploadFile, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
+                      emb: Embedder | None = Depends(get_embedder), s: Settings = Depends(get_settings)):
+    _conv(db, u, cid)
+    enforce(f"upload:{u.id}", 20)
+    data = await file.read(MAX_BYTES + 1)
+    try:
+        d = await run_in_threadpool(add_file, db, u, cid, file.filename or "fichier", data, emb, s.embed_batch)  # OCR : long
+    except ExtractionError as e:
+        raise HTTPException(422, str(e))
+    db.add(AuditLog(tenant_id=u.tenant_id, user_id=u.id, action="chat.upload", resource=cid,
+                    detail={"file": d.meta.get("filename"), "size": d.meta.get("size"), "chunks": d.meta.get("chunks")}))
+    db.commit()
+    return _fout(d)
+
+
+@router.delete("/{cid}/files/{fid}", status_code=204)
+def delete_file(cid: str, fid: str, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
+    _conv(db, u, cid)
+    docs = [d for d in conversation_files(db, u, cid) if d.id == fid]
+    if not docs:
+        raise HTTPException(404, "Fichier introuvable")
+    remove_files(db, docs); db.commit()
+
+
+def _fout(d) -> "FileOut":
+    m = d.meta or {}
+    return FileOut(id=d.id, filename=m.get("filename", d.title), size=m.get("size", 0), chunks=m.get("chunks", 0),
+                   ocr=m.get("ocr", False), created_at=d.created_at)
 
 
 @dataclass
@@ -81,16 +124,33 @@ class Turn:
     provider: str | None = None
 
 
-def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, emb, s: Settings) -> Turn:
+def _prepare(cid: str, body: MessageIn, db: Session, u: User, ai: ChatProvider, emb, s: Settings, rr=None) -> Turn:
     """Tout ce qui précède l'appel au modèle : droits, recherche (ACL avant lecture), budget de contexte."""
     enforce(f"chat:{u.id}", s.chat_rate_per_min)  # le LLM local est la ressource rare
     c = _conv(db, u, cid)
     hist = db.scalars(select(Message).where(Message.conversation_id == cid).order_by(Message.created_at.desc(),
                       Message.id.desc()).limit(HISTORY)).all()[::-1]
     t = Turn(cid, body.content if c.title == "Nouvelle conversation" else None, body.content, hist[-1].created_at if hist else None)
-    use_docs = body.use_documents and not is_small_talk(body.content)
+    small = is_small_talk(body.content)
+    use_docs = body.use_documents and not small
+    files = [] if small else conversation_files(db, u, cid)
+    if files:  # fichiers joints : toujours consultés, quel que soit le mode, et placés en tête
+        fh, t.degraded, t.docs = hybrid_search(db, u, body.content, emb, s.rag_top_k, -1.0, conversation_id=cid,
+                                               only={d.id for d in files})
+        if not fh:  # question générique (« résume ce fichier ») : début du ou des fichiers
+            ids = {d.id: d for d in files}
+            fh = [Hit(c.id, c.document_id, c.position, c.content) for c in db.scalars(
+                select(DocumentChunk).where(DocumentChunk.document_id.in_(ids)).order_by(DocumentChunk.position).limit(s.rag_top_k))]
+            t.docs.update(ids)
+        t.hits = sorted(fh, key=lambda h: (h.document_id, h.position))
+        use_docs = True
+    if use_docs and body.use_documents:
+        ch, deg, cdocs = hybrid_search(db, u, body.content, emb, s.rag_top_k, s.rag_min_cosine, rr,
+                                       s.rerank_candidates, s.rerank_min_score, conversation_id=cid)
+        seen = {h.chunk_id for h in t.hits}
+        t.hits += [h for h in ch if h.chunk_id not in seen][: max(0, s.rag_top_k - len(t.hits) // 2)]
+        t.docs.update(cdocs); t.degraded = t.degraded or deg
     if use_docs:
-        t.hits, t.degraded, t.docs = hybrid_search(db, u, body.content, emb, s.rag_top_k, s.rag_min_cosine)
         t.hits = provider_filter(db, t.hits, t.docs, ai.is_external)
     if use_docs and not t.hits and body.general_fallback:  # mode « Auto » : réponse générale, sans aucun document
         use_docs, t.general = False, True
@@ -145,8 +205,8 @@ def _finish(t: Turn, raw: str | None, db: Session, tenant_id: str, user_id: str,
 @router.post("/{cid}/messages", response_model=MessageOut)
 def send(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
          ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
-         s: Settings = Depends(get_settings)):
-    t = _prepare(cid, body, db, u, ai, emb, s)
+         s: Settings = Depends(get_settings), rr=Depends(get_reranker)):
+    t = _prepare(cid, body, db, u, ai, emb, s, rr)
     raw = None
     if t.msgs is not None:
         try:
@@ -163,10 +223,10 @@ def _sse(event: str, data) -> str:
 @router.post("/{cid}/messages/stream")
 def send_stream(cid: str, body: MessageIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
                 ai: ChatProvider = Depends(get_provider), emb: Embedder | None = Depends(get_embedder),
-                s: Settings = Depends(get_settings)):
+                s: Settings = Depends(get_settings), rr=Depends(get_reranker)):
     """Même traitement que /messages, mais la réponse arrive au fil de l'eau (Server-Sent Events).
     Événements : « delta » (texte), « done » (message final enregistré, citations nettoyées), « error »."""
-    t = _prepare(cid, body, db, u, ai, emb, s)  # droits / limites / 404 / 413 : erreurs HTTP normales, avant le flux
+    t = _prepare(cid, body, db, u, ai, emb, s, rr)  # droits / limites / 404 / 413 : erreurs HTTP normales, avant le flux
     bind, tenant_id, user_id = db.get_bind(), u.tenant_id, u.id
 
     def gen():

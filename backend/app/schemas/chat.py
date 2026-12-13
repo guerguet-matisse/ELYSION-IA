@@ -20,3 +20,12 @@ class MessageOut(BaseModel):
     content: str
     sources: list = []
     created_at: datetime
+
+
+class FileOut(BaseModel):
+    id: str
+    filename: str
+    size: int
+    chunks: int
+    ocr: bool = False
+    created_at: datetime

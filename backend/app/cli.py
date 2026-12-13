@@ -38,7 +38,27 @@ if __name__ == "__main__":
         from app.core.config import get_settings
         from app.security.vault import Vault
         print("OK", rotate_secrets(next(get_db()), Vault([k.strip() for k in get_settings().vault_keys.split(",") if k.strip()])), "secret(s) rechiffré(s)")
+    elif cmd == "seed-demo":
+        from app.core.config import get_settings
+        from app.demo import seed_demo
+        from app.services.ai.base import AIError
+        from app.services.ai.embeddings import build_embedder
+        try:
+            emb = build_embedder(get_settings())
+        except AIError:
+            emb = None
+        r = seed_demo(next(get_db()), *(sys.argv[2:3] or []), embedder=emb)
+        print(f"Entreprise de démonstration créée : « {r['tenant']} »  (mot de passe commun : {r['password']})")
+        for e, n, role in r["users"]:
+            print(f"  {e:32} {n:15} rôle {role}")
+        print(f"{r['embedded']} passage(s) vectorisé(s).", r["warning"] or "")
+    elif cmd == "fetch-reranker":  # à lancer une fois (machine avec Internet) : télécharge le modèle dans le cache
+        from app.core.config import get_settings
+        from app.services.search.rerank import FastEmbedReranker
+        s = get_settings()
+        r = FastEmbedReranker(s.rerank_model, s.rerank_cache_dir)
+        print("OK", s.rerank_model, "score test :", round(r.scores("contrat Dupont", ["Le contrat Dupont est signé."])[0], 3))
     elif cmd == "create-tenant" and len(sys.argv) == 5:
         print("OK", create_tenant(next(get_db()), *sys.argv[2:]).id)
     else:
-        sys.exit("Usage : create-tenant <nom> <email> <mdp> | gen-vault-key | rotate-secrets")
+        sys.exit("Usage : create-tenant <nom> <email> <mdp> | seed-demo | gen-vault-key | rotate-secrets | fetch-reranker")
