@@ -56,8 +56,13 @@ if __name__ == "__main__":
         from app.core.config import get_settings
         from app.services.search.rerank import FastEmbedReranker
         s = get_settings()
+        from app.services.search.rerank import RerankError
         r = FastEmbedReranker(s.rerank_model, s.rerank_cache_dir)
-        print("OK", s.rerank_model, "score test :", round(r.scores("contrat Dupont", ["Le contrat Dupont est signé."])[0], 3))
+        try:
+            print("OK", s.rerank_model, "score test :", round(r.scores("contrat Dupont", ["Le contrat Dupont est signé."])[0], 3))
+        except RerankError as e:
+            sys.exit(f"ÉCHEC : {e}\nVérifiez l'accès Internet du serveur (huggingface.co) et l'espace disque du volume « models ». "
+                     "ELYSION fonctionne sans ce modèle (résultats non reclassés).")
     elif cmd == "create-tenant" and len(sys.argv) == 5:
         print("OK", create_tenant(next(get_db()), *sys.argv[2:]).id)
     else:

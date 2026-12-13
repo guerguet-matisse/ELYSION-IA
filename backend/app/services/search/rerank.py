@@ -33,7 +33,7 @@ class FastEmbedReranker:
                         from fastembed.rerank.cross_encoder import TextCrossEncoder
                         self._enc = TextCrossEncoder(model_name=self.model, cache_dir=self.cache_dir)
                     except Exception as e:  # modèle absent hors ligne, téléchargement refusé…
-                        raise RerankError(f"Modèle de reranking indisponible ({type(e).__name__})") from e
+                        raise RerankError(f"Modèle de reranking indisponible ({type(e).__name__}: {str(e)[:200]})") from e
         return self._enc
 
     def scores(self, query: str, passages: list[str]) -> list[float]:

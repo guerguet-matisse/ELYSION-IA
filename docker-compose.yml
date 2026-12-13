@@ -13,6 +13,8 @@ x-backend: &backend
     ELYSION_DATABASE_URL: "postgresql+psycopg://elysion:${ELYSION_DB_PASSWORD:?définissez ELYSION_DB_PASSWORD (python infrastructure/scripts/init_env.py)}@db:5432/elysion"
     ELYSION_FS_ALLOWED_ROOTS: '["/data/docs"]'
     ELYSION_RERANK_CACHE_DIR: /models   # modèle de reranking téléchargé une fois, conservé entre les mises à jour
+    HF_HOME: /models/hf                 # cache Hugging Face dans le volume (le système de fichiers du conteneur est en lecture seule)
+    HF_HUB_DISABLE_XET: "1"             # téléchargement HTTP classique (le client Xet écrit hors du volume)
   extra_hosts: ["host.docker.internal:host-gateway"]   # Ollama installé sur la machine hôte
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
