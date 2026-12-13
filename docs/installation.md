@@ -27,6 +27,8 @@ docker compose exec backend python -m app.cli fetch-reranker     # modèle de re
 ```
 Sans ce modèle, ELYSION fonctionne normalement, sans reclassement des résultats. Serveur sans Internet : lancez la commande sur une machine connectée et copiez le volume `models`.
 
+**Si `fetch-reranker` échoue** (« Could not load model … from any source ») : vérifiez que `docker-compose.yml` contient `HF_HOME: /models/hf` et `HF_HUB_DISABLE_XET: "1"` (version ≥ 1.2), relancez `docker compose up -d backend`, puis la commande. Le serveur doit pouvoir joindre huggingface.co une seule fois ; ELYSION fonctionne sans ce modèle (résultats non reclassés).
+
 **Démonstration commerciale** : `docker compose exec backend python -m app.cli seed-demo` crée l'entreprise fictive « Atelier Lumen (démo) » et affiche les identifiants (direction / compta / employé). Pour la retirer, supprimez ses sources dans Administration ou utilisez une installation dédiée.
 
 Ouvrez https://localhost (avertissement du navigateur avec un certificat auto-signé). Dans Administration, les sources de documents se déclarent avec le chemin **`/data/docs/...`** (le dossier vu depuis le conteneur, en lecture seule).
