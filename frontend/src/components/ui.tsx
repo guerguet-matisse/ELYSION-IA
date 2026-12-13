@@ -59,12 +59,17 @@ export const PageTitle = ({ title, hint }: { title: string; hint?: string }) => 
   <div className="mb-5"><h1 className="text-xl font-semibold tracking-tight">{title}</h1>{hint && <p className="mt-1 text-sm text-zinc-500">{hint}</p>}</div>
 )
 
-/** Monogramme ELYSION (SVG inline : aucune ressource externe, compatible CSP). */
+/** Logo ELYSION : une arche (l'accès à la connaissance) et une étoile (la réponse trouvée). SVG inline, compatible CSP. */
 export const Logo = ({ size = 28 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-    <defs><linearGradient id="ely-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#8b5cf6" /><stop offset="1" stopColor="#4f46e5" /></linearGradient></defs>
+    <defs>
+      <linearGradient id="ely-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#8b5cf6" /><stop offset="1" stopColor="#4338ca" /></linearGradient>
+      <radialGradient id="ely-h" cx="0.5" cy="0.15" r="0.9"><stop offset="0" stopColor="#fff" stopOpacity=".28" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
+    </defs>
     <rect width="32" height="32" rx="9" fill="url(#ely-g)" />
-    <path d="M11 9.5h10M11 16h8M11 22.5h10M11 9.5v13" stroke="white" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+    <rect width="32" height="32" rx="9" fill="url(#ely-h)" />
+    <path d="M9.5 24.5V15a6.5 6.5 0 0 1 13 0v9.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
+    <path d="M16 13.2l1.05 2.75 2.75 1.05-2.75 1.05L16 20.8l-1.05-2.75L12.2 17l2.75-1.05z" fill="#fff" />
   </svg>
 )
 
