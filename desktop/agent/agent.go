@@ -205,7 +205,7 @@ func (a *Agent) api(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name, _ = os.Hostname()
 		}
-		err := a.cl.Pair(in.Server, in.Code, cut(name, 100), runtime.GOOS)
+		err := a.cl.Pair(in.Server, in.Code, cut(name, 100), runtime.GOOS, in.SHA)
 		a.setErr(err)
 		if err == nil {
 			a.kick()
@@ -215,13 +215,14 @@ func (a *Agent) api(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		seen := a.certSeen
 		a.mu.Unlock()
-		if seen == "" || !strings.EqualFold(strings.ReplaceAll(in.SHA, ":", ""), seen) {
+		if seen == "" || normFP(in.SHA) != seen {
 			reply(nil, errors.New("l'empreinte saisie ne correspond pas au certificat présenté par le serveur"))
 			return
 		}
 		a.cfg.mu.Lock()
 		a.cfg.PinSHA = seen
 		a.cfg.mu.Unlock()
+		a.setErr(nil)
 		reply(a.state(), a.cfg.Save())
 	case "/api/folders":
 		reply(a.folders(in.Action, in.Path))

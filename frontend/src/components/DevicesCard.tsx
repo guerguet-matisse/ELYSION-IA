@@ -8,7 +8,7 @@ const ago = (d: string | null) => (d ? new Date(d).toLocaleString('fr-FR', { dat
 /** Paramètres → Mes PC : association de l'agent ELYSION et retrait. */
 export function DevicesCard() {
   const [list, setList] = useState<DeviceItem[]>([])
-  const [code, setCode] = useState<{ code: string; expires_at: string } | null>(null)
+  const [code, setCode] = useState<{ code: string; expires_at: string; cert_sha256?: string | null } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
   const load = useCallback(() => { api.devices().then(setList).catch(() => undefined) }, [])
@@ -38,6 +38,12 @@ export function DevicesCard() {
           <p className="text-sm">Sur votre PC, ouvrez <b>Agent ELYSION</b> (menu Démarrer ou Applications), saisissez l’adresse du serveur et ce code :</p>
           <p className="my-2 font-mono text-3xl font-bold tracking-widest" aria-label="Code d’association">{code.code}</p>
           <p className="text-xs text-zinc-500">Valable 10 minutes, une seule fois · adresse du serveur : <span className="font-mono">{window.location.origin}</span></p>
+          {code.cert_sha256 && (
+            <div className="mt-3 text-xs text-zinc-500">
+              <p>Si l’agent demande de confirmer le certificat du serveur, collez cette empreinte (elle doit être identique à celle affichée par l’agent) :</p>
+              <div className="mt-1 flex items-center gap-2"><code aria-label="Empreinte du certificat" className="break-all rounded bg-white px-2 py-1 font-mono text-[11px] text-zinc-700 dark:bg-black/30 dark:text-zinc-300">{code.cert_sha256}</code>
+                <Button variant="ghost" onClick={() => void navigator.clipboard?.writeText(code.cert_sha256 ?? '')}>Copier</Button></div>
+            </div>)}
           <div className="mt-3 flex gap-2"><Button variant="ghost" onClick={() => { setCode(null); load() }}>Terminé</Button>
             <a className="inline-flex items-center rounded-lg px-3 py-2 text-sm text-violet-700 hover:underline dark:text-violet-300" href="http://127.0.0.1:47615/" target="_blank" rel="noreferrer">Ouvrir l’agent de ce PC</a></div>
         </div>) : <Button onClick={pair}>Associer un PC</Button>}

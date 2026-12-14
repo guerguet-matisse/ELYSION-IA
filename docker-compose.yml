@@ -15,6 +15,7 @@ x-backend: &backend
     ELYSION_BACKUP_STATUS_FILE: /backup-state/status.json
     ELYSION_RERANK_CACHE_DIR: /models   # modèle de reranking téléchargé une fois, conservé entre les mises à jour
     HF_HOME: /models/hf                 # cache Hugging Face dans le volume (le système de fichiers du conteneur est en lecture seule)
+    ELYSION_TLS_CERT_FILE: /certs/server.crt
     HF_HUB_DISABLE_XET: "1"             # téléchargement HTTP classique (le client Xet écrit hors du volume)
   extra_hosts: ["host.docker.internal:host-gateway"]   # Ollama installé sur la machine hôte
   security_opt: ["no-new-privileges:true"]
@@ -55,6 +56,7 @@ services:
       - "${ELYSION_DOCS_DIR:-./data/docs}:/data/docs:ro"   # documents à indexer, en lecture seule
       - "models:/models"                                    # cache du modèle de reranking
       - "backupstate:/backup-state:ro"                      # état des sauvegardes (affiché dans Administration)
+      - "./certs/server.crt:/certs/server.crt:ro"           # certificat public seul (empreinte pour l'agent des PC ; jamais la clé)
     depends_on:
       db: {condition: service_healthy}
       migrate: {condition: service_completed_successfully}

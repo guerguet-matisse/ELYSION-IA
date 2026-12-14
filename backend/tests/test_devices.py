@@ -168,3 +168,20 @@ def test_max_devices(demo):
     for i in range(5):
         pair(c, h["compta"], f"PC{i}")
     assert c.post("/api/v1/devices/pairing", headers=h["compta"], json={}).status_code == 400
+
+
+def test_pairing_shows_server_certificate_fingerprint(tmp_path):
+    """L'empreinte affichée dans ELYSION est calculée comme dans l'agent (SHA-256 du certificat DER)."""
+    import hashlib, importlib.util, pathlib
+    from app.api.v1.devices import cert_fingerprint
+    from app.core.config import Settings
+    root = pathlib.Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("mk", root / "infrastructure/scripts/make_cert.py")
+    mk = importlib.util.module_from_spec(spec); spec.loader.exec_module(mk)
+    crt, _ = mk.make_cert(tmp_path, ["localhost"], ["127.0.0.1"])
+    from cryptography import x509
+    from cryptography.hazmat.primitives.serialization import Encoding
+    der = x509.load_pem_x509_certificate(crt.read_bytes()).public_bytes(Encoding.DER)
+    assert cert_fingerprint(Settings(secret_key="k" * 40, tls_cert_file=str(crt))) == hashlib.sha256(der).hexdigest().upper()
+    assert cert_fingerprint(Settings(secret_key="k" * 40, tls_cert_file=str(tmp_path / "absent.crt"))) is None
+    assert cert_fingerprint(Settings(secret_key="k" * 40, tls_cert_file=str(tmp_path))) is None  # dossier (montage Docker sans fichier)

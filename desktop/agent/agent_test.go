@@ -244,7 +244,9 @@ func TestPairingPinningAndPolling(t *testing.T) {
 	defer srv.Close()
 	a := New(t.TempDir(), 47615)
 	a.ix.Scan(a.cfg.Folders())
-	err := a.cl.Pair(srv.URL, "ABCD-2345", "PC-Test", "linux")
+	trustLocal = false // simule un serveur distant
+	defer func() { trustLocal = true }()
+	err := a.cl.Pair(srv.URL, "ABCD-2345", "PC-Test", "linux", "")
 	ce, isCert := err.(*CertError)
 	if !isCert || len(ce.SHA256) != 64 {
 		t.Fatalf("certificat auto-signé : erreur d'empreinte attendue, obtenu %v", err)
@@ -253,15 +255,26 @@ func TestPairingPinningAndPolling(t *testing.T) {
 		t.Fatal("empreinte incorrecte")
 	}
 	a.cfg.PinSHA = "00" + ce.SHA256[2:] // mauvaise empreinte : refus
-	if err := a.cl.Pair(srv.URL, "ABCD-2345", "PC-Test", "linux"); err == nil {
+	if err := a.cl.Pair(srv.URL, "ABCD-2345", "PC-Test", "linux", ""); err == nil {
 		t.Fatal("certificat différent de l'empreinte accepté")
 	}
 	a.cfg.PinSHA = ce.SHA256
-	if err := a.cl.Pair(srv.URL, "MAUVAIS", "PC-Test", "linux"); err == nil || !strings.Contains(err.Error(), "Code invalide") {
+	if err := a.cl.Pair(srv.URL, "MAUVAIS", "PC-Test", "linux", ""); err == nil || !strings.Contains(err.Error(), "Code invalide") {
 		t.Fatalf("code invalide : %v", err)
 	}
-	a.cfg.PinSHA = ce.SHA256
-	if err := a.cl.Pair(srv.URL, "ABCD-2345", "PC-Test", "linux"); err != nil {
+	// empreinte copiée depuis ELYSION (format libre) : approuvée et association faite en une fois
+	a.cfg.PinSHA = ""
+	if err := a.cl.Pair(srv.URL, "ABCD-2345", "PC-Test", "linux", "00"+ce.SHA256[2:]); err == nil {
+		t.Fatal("empreinte attendue différente : association acceptée")
+	}
+	if a.cfg.PinSHA != "" {
+		t.Fatal("empreinte erronée enregistrée")
+	}
+	pretty := ""
+	for i := 0; i < len(ce.SHA256); i += 2 {
+		pretty += strings.ToLower(ce.SHA256[i:i+2]) + ":"
+	}
+	if err := a.cl.Pair(srv.URL, "ABCD-2345", "PC-Test", "linux", " "+pretty); err != nil {
 		t.Fatal(err)
 	}
 	saved := LoadConfig(filepath.Dir(a.cfg.path))
@@ -278,6 +291,12 @@ func TestPairingPinningAndPolling(t *testing.T) {
 	mu.Unlock()
 	if len(res) != 1 || !strings.Contains(res[0].(map[string]any)["excerpt"].(string), "1 850 euros") {
 		t.Fatalf("résultats relayés : %v", got["results"])
+	}
+	// serveur sur ce PC (localhost) : approbation automatique, sans recopie
+	trustLocal = true
+	b := New(t.TempDir(), 47616)
+	if err := b.cl.Pair(srv.URL, "ABCD-2345", "PC-Local", "linux", ""); err != nil || b.cfg.PinSHA != ce.SHA256 {
+		t.Fatalf("serveur local : %v (pin %q)", err, b.cfg.PinSHA)
 	}
 	a.cfg.Token = "révoqué"
 	if err := a.cl.Poll(ctx, a.ix, 1); err != ErrUnpaired {

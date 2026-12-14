@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     smb_max_files: int = 200_000
     mfa_required: bool = False  # double authentification obligatoire pour les comptes à mot de passe
     mfa_issuer: str = "ELYSION"
+    tls_cert_file: str = ""  # certificat présenté aux PC (empreinte affichée pour l'association de l'agent)
     local_search_timeout: float = 3.5  # attente maximale des PC (agent ELYSION), en secondes
     local_top_k: int = 3
     backup_status_file: str = ""  # état écrit par le service de sauvegarde (Docker : /backup-state/status.json)

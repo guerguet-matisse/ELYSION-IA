@@ -51,6 +51,11 @@ def main(argv=None) -> int:
     hosts = ["localhost"] + [h for h in a.host if h != "localhost"]
     crt, _ = make_cert(out, hosts, ["127.0.0.1", "::1"] + a.ip, a.days)
     print(f"Certificat créé : {crt} (valable {a.days} jours ; noms : {', '.join(hosts)} ; IP : {', '.join(['127.0.0.1'] + a.ip)}).")
+    import hashlib
+    from cryptography import x509
+    from cryptography.hazmat.primitives.serialization import Encoding
+    der = x509.load_pem_x509_certificate(crt.read_bytes()).public_bytes(Encoding.DER)
+    print(f"Empreinte SHA-256 (affichée aussi dans ELYSION › Paramètres › Mes PC) : {hashlib.sha256(der).hexdigest().upper()}")
     print("Auto-signé : les navigateurs afficheront un avertissement tant qu'il n'est pas approuvé (ou remplacez-le par celui de votre autorité interne).")
     return 0
 

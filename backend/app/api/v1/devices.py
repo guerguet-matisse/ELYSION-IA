@@ -35,8 +35,25 @@ def online_devices(db: Session, u: User) -> list[Device]:
 
 
 # ---------- côté utilisateur (application web) ----------
+def cert_fingerprint(s: Settings) -> str | None:
+    """Empreinte SHA-256 du certificat TLS du serveur (même calcul que l'agent), pour vérifier un certificat auto-signé."""
+    import hashlib
+    from pathlib import Path
+    from cryptography import x509
+    from cryptography.hazmat.primitives.serialization import Encoding
+    paths = [Path(s.tls_cert_file)] if s.tls_cert_file else [Path("certs/server.crt"), Path("../certs/server.crt")]
+    for p in paths:
+        try:
+            der = x509.load_pem_x509_certificate(p.read_bytes()).public_bytes(Encoding.DER)
+        except (OSError, ValueError):
+            continue
+        return hashlib.sha256(der).hexdigest().upper()
+    return None
+
+
 @router.post("/devices/pairing")
-def pairing_code(b: PairingIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use"))):
+def pairing_code(b: PairingIn, db: Session = Depends(get_db), u: User = Depends(require_perm("chat:use")),
+                 s: Settings = Depends(get_settings)):
     """Code à usage unique, valable 10 minutes, à saisir dans l'agent du PC."""
     mine = db.scalars(select(Device).where(Device.user_id == u.id, Device.revoked_at.is_(None))).all()
     for d in mine:  # codes non utilisés : remplacés
@@ -49,7 +66,7 @@ def pairing_code(b: PairingIn, db: Session = Depends(get_db), u: User = Depends(
     db.add(d); db.flush()
     audit.log(db, u.tenant_id, u.id, "device.pairing_code", d.id)
     db.commit()
-    return {"code": f"{code[:4]}-{code[4:]}", "expires_at": d.pair_expires_at}
+    return {"code": f"{code[:4]}-{code[4:]}", "expires_at": d.pair_expires_at, "cert_sha256": cert_fingerprint(s)}
 
 
 @router.get("/devices", response_model=list[DeviceOut])

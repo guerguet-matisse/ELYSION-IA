@@ -11,7 +11,7 @@ describe('Mes PC (agent ELYSION)', () => {
     setToken('tok')
     let list = [PC]
     const calls = mockBackend({ 'GET /auth/me': () => ({ json: ME }), 'GET /devices': () => ({ json: list }),
-      'POST /devices/pairing': () => ({ json: { code: 'ABCD-2345', expires_at: 'x' } }),
+      'POST /devices/pairing': () => ({ json: { code: 'ABCD-2345', expires_at: 'x', cert_sha256: 'AB2C94FC' } }),
       'DELETE /devices/d1': () => { list = []; return { status: 204 } } })
     renderApp('/settings')
     const ul = await screen.findByLabelText('PC associés')
@@ -19,6 +19,7 @@ describe('Mes PC (agent ELYSION)', () => {
     expect(within(ul).getByText(/312 fichier/)).toBeInTheDocument()
     await userEvent.click(screen.getByText('Associer un PC'))
     expect(await screen.findByLabelText('Code d’association')).toHaveTextContent('ABCD-2345')
+    expect(screen.getByLabelText('Empreinte du certificat')).toHaveTextContent('AB2C94FC')
     expect(screen.getByText('Ouvrir l’agent de ce PC').closest('a')).toHaveAttribute('href', 'http://127.0.0.1:47615/')
     await userEvent.click(within(ul).getByText('Retirer'))
     await userEvent.click(within(ul).getByText('Confirmer'))

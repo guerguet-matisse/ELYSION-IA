@@ -22,7 +22,24 @@ import (
 type CertError struct{ SHA256 string }
 
 func (e *CertError) Error() string {
-	return "certificat du serveur non reconnu (empreinte " + e.SHA256 + ")"
+	return "certificat auto-signé : vérifiez son empreinte ci-dessous"
+}
+
+// normFP : accepte une empreinte collée avec espaces, « : » ou tirets, en minuscules ou majuscules.
+func normFP(s string) string {
+	return strings.ToUpper(strings.NewReplacer(":", "", " ", "", "-", "", "\t", "", "\n", "", "\r", "").Replace(s))
+}
+
+// trustLocal : approbation automatique pour un serveur installé sur ce PC (désactivable en test).
+var trustLocal = true
+
+// loopback : serveur installé sur ce PC même — la connexion ne quitte pas la machine.
+func loopback(u *url.URL) bool {
+	if !trustLocal {
+		return false
+	}
+	h := u.Hostname()
+	return h == "localhost" || h == "127.0.0.1" || h == "::1"
 }
 
 var ErrUnpaired = errors.New("PC non associé ou retiré")
@@ -124,7 +141,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any,
 }
 
 // Pair : échange le code à usage unique contre un jeton propre à ce PC.
-func (c *Client) Pair(server, code, name, goos string) error {
+func (c *Client) Pair(server, code, name, goos, expect string) error {
 	server = strings.TrimRight(strings.TrimSpace(server), "/")
 	u, err := url.Parse(server)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"))) {
@@ -136,6 +153,23 @@ func (c *Client) Pair(server, code, name, goos string) error {
 	}
 	c.cfg.Server, c.cfg.Token = server, ""
 	c.cfg.mu.Unlock()
+	err = c.pair(code, name, goos)
+	var ce *CertError
+	if errors.As(err, &ce) {
+		// Certificat auto-signé approuvé sans recopie manuelle dans deux cas seulement :
+		// - serveur sur ce PC même (localhost) : rien ne transite par le réseau ;
+		// - empreinte fournie par la page ELYSION (Paramètres → Mes PC) identique à celle présentée.
+		if loopback(u) || (expect != "" && normFP(expect) == ce.SHA256) {
+			c.cfg.mu.Lock()
+			c.cfg.PinSHA = ce.SHA256
+			c.cfg.mu.Unlock()
+			err = c.pair(code, name, goos)
+		}
+	}
+	return err
+}
+
+func (c *Client) pair(code, name, goos string) error {
 	var res struct {
 		DeviceID string `json:"device_id"`
 		Token    string `json:"token"`

@@ -34,24 +34,25 @@ button.g{background:transparent;color:var(--t);border:1px solid var(--b)}button:
 </main><script>
 const T=document.querySelector('meta[name=elysion-token]').content
 const $=id=>document.getElementById(id)
+let last=null
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 async function api(p,b){const r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'X-Elysion-Token':T,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const j=await r.json();if(!r.ok)throw new Error(j.error||'erreur');return j}
 function render(s){
  $('ver').textContent=s.version
  let h=''
  if(s.paired){h='<div class="row"><span class="pill '+(s.online?'on">En ligne':'wait">Connexion en cours…')+'</span><span>'+esc(s.user)+' · '+esc(s.tenant)+'</span></div><p class="m">Serveur : '+esc(s.server)+'</p><button class="g" id="unpair">Dissocier ce PC</button>'}
- else{h='<p class="m">Dans ELYSION : <b>Paramètres → Mes PC → Associer un PC</b>, puis saisissez le code ci-dessous.</p><div class="row"><input id="srv" placeholder="Adresse du serveur (https://elysion…)" value="'+esc(s.server)+'"></div><div class="row" style="margin-top:8px"><input id="code" placeholder="Code (ex. ABCD-2345)" autocomplete="off"><input id="nm" placeholder="Nom de ce PC (facultatif)"><button id="pair">Associer</button></div>'}
+ else{h='<p class="m">Dans ELYSION : <b>Paramètres → Mes PC → Associer un PC</b>, puis saisissez le code ci-dessous.</p><div class="row"><input id="srv" placeholder="Adresse du serveur (https://elysion…)" value="'+esc(s.server)+'"></div><div class="row" style="margin-top:8px"><input id="code" placeholder="Code (ex. ABCD-2345)" autocomplete="off" value="'+esc(last?last.code:'')+'"><input id="nm" placeholder="Nom de ce PC (facultatif)" value="'+esc(last?last.name:'')+'"><button id="pair">Associer</button></div>'}
  if(s.error)h+='<div class="err">'+esc(s.error)+'</div>'
- if(s.cert&&!s.pinned)h+='<div class="card" style="margin-top:12px"><b>Certificat du serveur à confirmer</b><p class="m">Empreinte SHA-256 présentée :<br><span class="path">'+esc(s.cert)+'</span></p><p class="m">Comparez-la avec celle donnée par votre administrateur. Si elle est identique, recopiez-la :</p><div class="row"><input id="sha" placeholder="Empreinte SHA-256"><button class="g" id="trust">Approuver</button></div></div>'
+ if(s.cert&&!s.pinned)h+='<div class="card" style="margin-top:12px"><b>Certificat du serveur à confirmer</b><p class="m">Empreinte SHA-256 présentée :<br><span class="path">'+esc(s.cert)+'</span></p><p class="m">Dans ELYSION, <b>Paramètres → Mes PC</b> affiche l’empreinte attendue sous le code d’association. Si elle est identique, collez-la ici (l’association reprend automatiquement) :</p><div class="row"><input id="sha" placeholder="Empreinte SHA-256"><button class="g" id="trust">Approuver</button></div></div>'
  $('conn').innerHTML=h
  $('folders').innerHTML=s.folders.map(f=>'<div class="f"><div><b>'+esc(f.label)+'</b><div class="path">'+esc(f.path)+'</div></div>'+(f.default?'<button class="g" data-t="'+esc(f.path)+'">'+(f.enabled?'Désactiver':'Activer')+'</button>':'<button class="g" data-r="'+esc(f.path)+'">Retirer</button>')+'</div>').join('')||'<p class="m">Aucun dossier.</p>'
  const st=s.stats;$('stats').textContent=st.files+' fichier(s), '+st.chunks+' passage(s) indexé(s)'+(st.unreadable?' · '+st.unreadable+' illisible(s) (PDF scanné, protégé…)':'')+(st.scanning?' · indexation en cours…':(st.last_scan&&!st.last_scan.startsWith('0001')?' · mis à jour '+new Date(st.last_scan).toLocaleString('fr-FR'):''))
  bind()}
 function bind(){
  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f}
- on('pair',()=>run(api('pair',{server:$('srv').value,code:$('code').value,name:$('nm').value}),'conn'))
+ on('pair',()=>{last={server:$('srv').value,code:$('code').value,name:$('nm').value};run(api('pair',last),'conn')})
  on('unpair',()=>run(api('unpair',{}),'conn'))
- on('trust',()=>run(api('trust',{sha:$('sha').value}),'conn'))
+ on('trust',()=>run(api('trust',{sha:$('sha').value}).then(s=>last&&last.code?api('pair',last):s),'conn'))
  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>run(api('folders',{action:'toggle',path:b.dataset.t}),'ferr'))
  document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>run(api('folders',{action:'remove',path:b.dataset.r}),'ferr'))}
 async function run(p,errEl){try{render(await p);if(errEl==='ferr')$('ferr').textContent=''}catch(e){if(errEl==='ferr')$('ferr').textContent=e.message;else{const s=await api('state');render(s);$('conn').insertAdjacentHTML('beforeend','<div class="err">'+esc(e.message)+'</div>')}}}

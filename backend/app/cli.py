@@ -87,6 +87,12 @@ if __name__ == "__main__":
             with open(a.json, "w", encoding="utf-8") as f:
                 json.dump(rep, f, ensure_ascii=False, indent=2)
         sys.exit(2 if rep["summary"]["leaks"] else 0)
+    elif cmd == "cert-fingerprint":  # empreinte du certificat TLS, à comparer dans l'agent des PC
+        from app.api.v1.devices import cert_fingerprint
+        from app.core.config import get_settings
+        fp = cert_fingerprint(get_settings())
+        print(fp or "Certificat introuvable (ELYSION_TLS_CERT_FILE)")
+        sys.exit(0 if fp else 1)
     elif cmd == "health":  # supervision : code 0 = ok, 1 = avertissement, 2 = erreur
         from app.core.config import get_settings
         from app.services.health import system_health
@@ -97,4 +103,4 @@ if __name__ == "__main__":
     elif cmd == "create-tenant" and len(sys.argv) == 5:
         print("OK", create_tenant(next(get_db()), *sys.argv[2:]).id)
     else:
-        sys.exit("Usage : create-tenant <nom> <email> <mdp> | seed-demo | gen-vault-key | rotate-secrets | fetch-reranker | eval | health")
+        sys.exit("Usage : create-tenant <nom> <email> <mdp> | seed-demo | gen-vault-key | rotate-secrets | fetch-reranker | eval | health | cert-fingerprint")

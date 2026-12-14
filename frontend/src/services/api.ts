@@ -110,7 +110,7 @@ export const api = {
     streamPost<Message>(`/conversations/${id}/messages/stream`, { content, use_documents, general_fallback, data, local }, onDelta),
   devices: () => request<DeviceItem[]>('GET', '/devices'),
   deviceStatus: () => request<{ online: number }>('GET', '/devices/status'),
-  pairingCode: (name = '') => request<{ code: string; expires_at: string }>('POST', '/devices/pairing', { name }),
+  pairingCode: (name = '') => request<{ code: string; expires_at: string; cert_sha256?: string | null }>('POST', '/devices/pairing', { name }),
   revokeDevice: (id: string) => request<void>('DELETE', `/devices/${id}`),
   adminDevices: () => request<DeviceItem[]>('GET', '/admin/devices'),
   adminRevokeDevice: (id: string) => request<void>('DELETE', `/admin/devices/${id}`),
