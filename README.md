@@ -162,6 +162,8 @@ Les besoins réels dépendent du volume de documents et du modèle d'IA choisi :
 
 ## Installation
 
+📘 **Guide pas à pas (PDF) : [`Guide-installation-serveur-ELYSION.pdf`](Guide-installation-serveur-ELYSION.pdf)** — et pour les PC des employés : `desktop/Guide-installation-ELYSION.pdf`.
+
 L'installation se fait en quelques commandes sur un serveur équipé de Docker :
 
 ```powershell

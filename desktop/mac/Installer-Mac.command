@@ -22,7 +22,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>ELYSION</string><key>CFBundleIdentifier</key><string>fr.elysion.app</string>
 <key>CFBundleExecutable</key><string>ELYSION</string><key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.5.0</string><key>LSMinimumSystemVersion</key><string>11.0</string>
+<key>CFBundleShortVersionString</key><string>1.6.1</string><key>LSMinimumSystemVersion</key><string>11.0</string>
 </dict></plist>
 PLIST
 # binaire non signé distribué en interne : retire la mise en quarantaine de CETTE application uniquement

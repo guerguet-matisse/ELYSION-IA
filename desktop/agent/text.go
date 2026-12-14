@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 )
 
-const Version = "1.5.0"
+const Version = "1.6.1"
 
 var fold = strings.NewReplacer(
 	"à", "a", "â", "a", "ä", "a", "á", "a", "ã", "a", "å", "a", "ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e",

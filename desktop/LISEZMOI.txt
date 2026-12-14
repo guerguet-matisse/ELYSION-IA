@@ -1,4 +1,5 @@
-ELYSION — application de bureau et agent de recherche personnelle (v1.5)
+ELYSION — application de bureau et agent de recherche personnelle (v1.6.1)
+Guide complet, pas à pas : Guide-installation-ELYSION.pdf
 
 WINDOWS
   1. Double-cliquez sur Installer.cmd (l'adresse du serveur est demandée sur un poste employé).
@@ -16,4 +17,6 @@ L'AGENT
     d'applications, cachés, ni les liens). Formats : TXT, MD, CSV, Word, Excel, PowerPoint, OpenDocument, PDF texte.
   - L'index reste sur votre PC. Seuls les passages utiles à VOS questions sont transmis, puis oubliés.
   - Réglages : http://127.0.0.1:47615 (accessible uniquement depuis ce PC).
-  - Certificat auto-signé : l'agent affiche l'empreinte du serveur ; comparez-la à celle de l'administrateur.
+  - Certificat auto-signé : si l'agent demande de confirmer le certificat, copiez l'empreinte affichée dans
+    ELYSION (Paramètres > Mes PC, sous le code) et collez-la dans l'agent : l'association reprend seule.
+  - Mise à jour : relancez simplement Installer.cmd (l'ancien agent est arrêté puis remplacé).

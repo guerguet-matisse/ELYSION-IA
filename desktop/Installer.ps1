@@ -9,6 +9,12 @@ $serveur = Test-Path (Join-Path $projet 'docker-compose.yml')
 
 if ($serveur) { $dest = $projet } else { $dest = Join-Path $env:LOCALAPPDATA 'ELYSION' }
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
+# Mise à jour : arrête l'ancien agent / l'ancienne fenêtre ELYSION (sinon le fichier est verrouillé et l'ancienne version reste active)
+$cible = Join-Path $dest 'ELYSION.exe'
+Get-CimInstance Win32_Process -Filter "Name='ELYSION.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $cible) } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Milliseconds 800
 Copy-Item (Join-Path $src 'ELYSION.exe') $dest -Force
 Copy-Item (Join-Path $src 'elysion.ico') $dest -Force
 
