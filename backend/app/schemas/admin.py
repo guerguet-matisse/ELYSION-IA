@@ -11,6 +11,7 @@ class UserAdminOut(BaseModel):
     auth: str  # local | ldap | sso
     locked: bool
     created_at: datetime
+    mfa: bool = False
 
 
 class UserCreate(BaseModel):

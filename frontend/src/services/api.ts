@@ -1,4 +1,4 @@
-import type { Health, AdminUser, ChatFile, Comparison, Dashboard, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User, SqlConn, SqlTableConf, SqlTableIn, SqlTableInfo, DeviceItem } from '../types'
+import type { Health, AdminUser, ChatFile, Comparison, Dashboard, AiStatus, AuditEntry, EmailDetail, EmailItem, M365Form, RoleItem, Summary, Chunk, Conversation, DataSource, DocumentItem, Job, Message, SearchResponse, User, SqlConn, SqlTableConf, SqlTableIn, SqlTableInfo, DeviceItem, SmbConn, EwsConn, MfaSetup, LoginResult } from '../types'
 
 const BASE = '/api/v1'
 const CSRF = { 'X-Requested-With': 'elysion' }
@@ -146,7 +146,14 @@ export const api = {
     return request<AuditEntry[]>('GET', `/admin/audit?${q}`)
   },
   login: (tenant: string, email: string, password: string) =>
-    request<{ access_token: string }>('POST', '/auth/login', { tenant, email, password }, false),
+    request<LoginResult>('POST', '/auth/login', { tenant, email, password }, false),
+  mfaLogin: (mfa_token: string, code: string) => request<LoginResult>('POST', '/auth/mfa', { mfa_token, code }, false),
+  mfaStatus: () => request<{ enabled: boolean; required: boolean; recovery_left: number; available: boolean }>('GET', '/auth/mfa'),
+  mfaSetup: (mfa_token?: string) => request<MfaSetup>('POST', '/auth/mfa/setup', { mfa_token: mfa_token ?? null }, !mfa_token),
+  mfaEnable: (code: string, mfa_token?: string) => request<LoginResult>('POST', '/auth/mfa/enable', { code, mfa_token: mfa_token ?? null }, !mfa_token),
+  mfaDisable: (code: string, password: string) => request<void>('POST', '/auth/mfa/disable', { code, password }),
+  mfaNewCodes: (code: string) => request<{ recovery_codes: string[] }>('POST', '/auth/mfa/recovery-codes', { code }),
+  resetMfa: (id: string) => request<void>('POST', `/admin/users/${id}/mfa-reset`),
   me: () => request<User>('GET', '/auth/me'),
   conversations: () => request<Conversation[]>('GET', '/conversations'),
   createConversation: () => request<Conversation>('POST', '/conversations'),
@@ -165,6 +172,12 @@ export const api = {
     request<DataSource>('POST', '/data-sources', { ...b, kind: 'filesystem' }),
   indexSource: (id: string) => request<Job>('POST', `/data-sources/${id}/index`),
   jobs: () => request<Job[]>('GET', '/indexing-jobs'),
+  cancelJob: (id: string) => request<Job>('POST', `/indexing-jobs/${id}/cancel`),
+  setSchedule: (id: string, hours: number) => request<DataSource>('PUT', `/data-sources/${id}/schedule`, { hours }),
+  smbTest: (c: SmbConn) => request<{ entries: number }>('POST', '/data-sources/smb/test', c),
+  createSmbSource: (b: SmbConn & { name: string; acl: string[] }) => request<DataSource>('POST', '/data-sources/smb', b),
+  ewsTest: (c: EwsConn & { mailbox: string }) => request<{ inbox_total: number }>('POST', '/data-sources/ews/test', c),
+  createEwsSource: (b: EwsConn & { name: string; mailboxes: string[]; days: number; extra_acl: string[] }) => request<DataSource>('POST', '/data-sources/ews', b),
   health: () => request<Health>('GET', '/admin/health'),
   aiStatus: () => request<AiStatus>('GET', '/admin/ai/status'),
 }

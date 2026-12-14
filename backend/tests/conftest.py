@@ -1,5 +1,6 @@
 import os
 os.environ["ELYSION_SECRET_KEY"] = "test-secret-key-0123456789-abcdefghijkl"
+os.environ.setdefault("ELYSION_INDEX_BACKGROUND", "false")  # tests : indexation synchrone (tests dédiés pour le fil de fond)
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool

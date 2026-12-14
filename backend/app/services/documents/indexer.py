@@ -41,32 +41,55 @@ def embed_pending(db: Session, src: DataSource, embedder: Embedder, batch: int =
     return done, 0, None
 
 
-def index_source(db: Session, src: DataSource, max_bytes: int, embedder: Embedder | None = None,
-                 batch: int = 16) -> IndexingJob:
-    job = IndexingJob(tenant_id=src.tenant_id, data_source_id=src.id, status="running", started_at=_now())
+def extract_bytes(raw: bytes, ext: str) -> str:
+    """Extraction d'un fichier distant (partage réseau) : fichier temporaire privé, supprimé aussitôt."""
+    import os
+    import tempfile
+    fd, tmp = tempfile.mkstemp(suffix=ext)
+    try:
+        os.write(fd, raw); os.close(fd)
+        return extract_text(Path(tmp))
+    finally:
+        os.unlink(tmp)
+
+
+def start_job(db: Session, src: DataSource, job: IndexingJob | None) -> IndexingJob:
+    job = job or IndexingJob(tenant_id=src.tenant_id, data_source_id=src.id)
+    job.status, job.started_at, job.error = "running", _now(), None
     db.add(job); db.commit()
+    return job
+
+
+def index_source(db: Session, src: DataSource, max_bytes: int, embedder: Embedder | None = None,
+                 batch: int = 16, job: IndexingJob | None = None, files=None, progress=None) -> IndexingJob:
+    """Dossier local (par défaut) ou toute source de fichiers (`files` : partage SMB…). `progress(stats)` est appelé
+    après chaque fichier (enregistrement intermédiaire, annulation) : les gros volumes ne bloquent rien."""
+    job = start_job(db, src, job)
     stats = {"scanned": 0, "indexed": 0, "unchanged": 0, "errors": 0, "deleted": 0}
     acl = list(src.config.get("acl") or [])
     existing = {d.source_uid: d for d in db.scalars(select(Document).where(Document.data_source_id == src.id))}
     seen: set[str] = set()
     try:
-        for f in scan(Path(src.config["root"])):
+        for f in (files if files is not None else scan(Path(src.config["root"]))):
+            if progress:
+                progress(stats)
             stats["scanned"] += 1
             seen.add(f.uid)
             d = existing.get(f.uid)
             if d is None:
                 d = Document(tenant_id=src.tenant_id, data_source_id=src.id, source_uid=f.uid)
                 db.add(d)
-            d.path, d.title, d.mime_type = f.uid, Path(f.uid).stem, MIME.get(f.path.suffix.lower(), "")
+            d.path, d.title, d.mime_type = f.uid, Path(f.uid).stem, MIME.get(Path(f.uid).suffix.lower(), "")
             d.acl, d.source_modified_at = acl, f.modified  # ACL resynchronisées à chaque passage
             try:
                 if f.size > max_bytes:
                     raise ExtractionError("Fichier trop volumineux")
-                h = hashlib.sha256(f.path.read_bytes()).hexdigest()
+                raw = f.read()
+                h = hashlib.sha256(raw).hexdigest()
                 if d.id and d.content_hash == h and d.index_state == "indexed":
                     stats["unchanged"] += 1
                     continue
-                chunks = chunk_text(extract_text(f.path))
+                chunks = chunk_text(extract_bytes(raw, Path(f.uid).suffix.lower()) if f.path is None else extract_text(f.path))
                 if d.id:
                     db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == d.id))
                 db.flush()
@@ -80,8 +103,11 @@ def index_source(db: Session, src: DataSource, max_bytes: int, embedder: Embedde
                 d.index_state, d.meta, d.content_hash = "error", {"error": str(e)}, None
                 stats["errors"] += 1
             db.flush()
+        partial = bool(getattr(files, "incomplete", False))
+        if partial:
+            stats["deletions_skipped"] = True  # parcours incomplet : rien n'est supprimé
         for uid, d in existing.items():  # documents disparus de la source
-            if uid not in seen:
+            if uid not in seen and not partial:
                 db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == d.id))
                 db.delete(d); stats["deleted"] += 1
         job.status = "done"

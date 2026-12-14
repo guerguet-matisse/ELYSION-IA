@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     oidc_allowed_domains: list[str] = []  # ex. ["entreprise.fr"] ; vide = tous les domaines de l'annuaire
     oidc_auto_create: bool = False  # crée le compte à la 1re connexion (sinon : compte créé au préalable par l'admin)
     oidc_default_role: str = "employe"  # rôle des comptes créés automatiquement
+    index_background: bool = True  # indexation dans un fil de fond (gros volumes) ; false = pendant la requête
+    index_commit_every: int = 100  # enregistrement intermédiaire et contrôle d'annulation tous les N éléments
+    smb_max_files: int = 200_000
+    mfa_required: bool = False  # double authentification obligatoire pour les comptes à mot de passe
+    mfa_issuer: str = "ELYSION"
     local_search_timeout: float = 3.5  # attente maximale des PC (agent ELYSION), en secondes
     local_top_k: int = 3
     backup_status_file: str = ""  # état écrit par le service de sauvegarde (Docker : /backup-state/status.json)

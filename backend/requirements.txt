@@ -23,3 +23,6 @@ fastembed==0.9.1
 sqlglot==30.40.0
 PyMySQL==1.2.4
 pymssql==2.4.7
+smbprotocol==1.17.0
+exchangelib==5.6.0
+segno==1.6.6

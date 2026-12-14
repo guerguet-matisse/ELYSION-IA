@@ -53,6 +53,10 @@ class User(TenantMixin, Base):
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # null si LDAP/AD
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)  # DN de l'annuaire LDAP/AD
     sso_subject: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)  # identité OIDC (émetteur + oid)
+    mfa_secret: Mapped[str | None] = mapped_column(Text, nullable=True)  # TOTP, chiffré
+    mfa_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    mfa_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)  # anti-rejeu du dernier code accepté
+    mfa_recovery: Mapped[list] = mapped_column(JSON, default=list)  # empreintes des codes de secours restants
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -167,7 +171,9 @@ class Device(TenantMixin, Base):
 class IndexingJob(TenantMixin, Base):
     __tablename__ = "indexing_jobs"
     data_source_id: Mapped[str] = mapped_column(ForeignKey("data_sources.id", ondelete="CASCADE"), index=True)
-    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|running|done|failed
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|running|cancelling|done|failed|cancelled
+    trigger: Mapped[str] = mapped_column(String(20), default="manual")  # manual|schedule|recovery
+    requested_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     stats: Mapped[dict] = mapped_column(JSON, default=dict)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

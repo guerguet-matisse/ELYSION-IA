@@ -73,19 +73,21 @@ Modèles open source exécutés localement (Qwen, Mistral, Llama via Ollama). En
 - **Avis 👍 / 👎** sur chaque réponse, avec remarque facultative, pour améliorer la qualité en continu
 
 **Documents**
-- Dossiers et partages réseau : PDF, Word, Excel, PowerPoint, TXT, CSV
+- Dossiers et **partages réseau Windows / NAS (SMB) lus directement**, sans lecteur à monter : PDF, Word, Excel, PowerPoint, TXT, CSV
+- **Indexation en arrière-plan** pour les très gros volumes : progression visible, annulation, reprise automatique après redémarrage, réindexation planifiée (toutes les heures, chaque jour…)
 - **Documents scannés et images** (PNG, JPG, TIFF) lus par reconnaissance de caractères (OCR), en français
 - **Comparaison de deux versions** d'un document : différences ligne par ligne et résumé des changements par l'IA
 - Indexation incrémentale : seuls les fichiers nouveaux ou modifiés sont retraités ; fichiers supprimés retirés de l'index
 - Recherche hybride : mots-clés (insensible aux accents) + sens (recherche sémantique), puis **reclassement par un modèle spécialisé** (reranking) pour garder les passages les plus pertinents
 
-**E-mails (Microsoft 365)**
-- Connexion en **lecture seule** ; pièces jointes indexées
+**E-mails (Microsoft 365 et Exchange sur site)**
+- Microsoft 365 ou **Exchange Server sur site** (EWS, sans passer par le cloud) ; connexion en **lecture seule** ; pièces jointes indexées
 - Recherche par expéditeur, destinataire, objet, dates
 - Résumé d'une conversation entière ; chacun ne lit que **sa** boîte (boîtes partagées sur autorisation)
 
 **Sécurité**
 - Comptes locaux, **Active Directory / LDAP** ou **connexion unique Microsoft (Entra ID)** et autres fournisseurs OpenID Connect, rôles et permissions
+- **Double authentification** (code à 6 chiffres d'une application Authenticator, codes de secours), facultative ou imposée à toute l'entreprise
 - Sessions sécurisées, verrouillage après tentatives échouées, limitation de débit
 - Secrets chiffrés, HTTPS, **journal d'audit** consultable (connexions, lectures, recherches, envois à l'IA)
 
@@ -181,7 +183,7 @@ Puis, sur chaque poste : `desktop/Installer.cmd` crée le raccourci **ELYSION** 
 Non. Le modèle est utilisé tel quel, sur vos serveurs. Vos documents sont seulement indexés dans votre propre base de données.
 
 **ELYSION peut-il modifier ou supprimer nos fichiers ou e-mails ?**
-Non. Les dossiers sont montés en lecture seule et Microsoft 365 est connecté avec une permission de lecture uniquement.
+Non. Les dossiers sont montés en lecture seule, les partages réseau et Exchange sont lus avec un compte en lecture, et Microsoft 365 est connecté avec une permission de lecture uniquement.
 
 **Que se passe-t-il si un collaborateur quitte l'entreprise ?**
 Désactiver son compte coupe immédiatement toutes ses sessions. Avec Active Directory, ses droits suivent ceux de l'annuaire.
@@ -199,12 +201,10 @@ Oui : une démonstration sur une entreprise fictive se lance en une commande, pu
 - ✅ **Version 1.0 (pilote)** : assistant sourcé, documents, e-mails Microsoft 365, sécurité et audit, Active Directory, interface, application Windows, déploiement Docker
 - ✅ **Version 1.1** : OCR des documents scannés, comparaison de versions, tableau de bord, réponses en temps réel
 - ✅ **Version 1.2** : fichiers joints à la conversation, reranking, mode démonstration
-- ✅ **Version 1.5** : agent ELYSION sur les PC (fichiers personnels, Windows et Mac)
-- ✅ **Version 1.4** : connecteur bases SQL (fiches et questions chiffrées, droits par table et par rôle)
 - ✅ **Version 1.3** : avis sur les réponses et banc d'évaluation, connexion unique Microsoft, sauvegardes automatiques chiffrées et santé du système
-- 🔜 Connecteurs Exchange sur site et partages SMB natifs
-- 🔜 Double authentification
-- 🔜 Indexation en arrière-plan pour les très gros volumes
+- ✅ **Version 1.4** : connecteur bases SQL (fiches et questions chiffrées, droits par table et par rôle)
+- ✅ **Version 1.5** : agent ELYSION sur les PC (fichiers personnels, Windows et Mac)
+- ✅ **Version 1.6** : partages réseau SMB et Exchange sur site, double authentification, indexation en arrière-plan planifiable
 
 ---
 

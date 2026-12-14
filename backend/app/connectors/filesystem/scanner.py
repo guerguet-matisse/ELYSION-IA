@@ -13,9 +13,13 @@ class SourceUnavailable(Exception):
 @dataclass
 class ScannedFile:
     uid: str  # chemin relatif POSIX, stable
-    path: Path
+    path: Path | None  # None : fichier distant (lu par `reader`)
     size: int
     modified: datetime
+    reader: object = None
+
+    def read(self) -> bytes:
+        return self.reader() if self.reader else self.path.read_bytes()
 
 
 def resolve_root(root: str, allowed: list[str]) -> Path:

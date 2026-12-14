@@ -161,6 +161,8 @@ def _sync_mailbox(c: _Ctx, mb: str, since: datetime, limit: int, extra: list[str
     seen: set[str] = set()
     n = 0
     for m in c.graph.list_messages(mb, since, limit):
+        if getattr(c, "progress", None):
+            c.progress(c.stats)
         n += 1
         if m.get("isDraft"):
             continue
@@ -184,13 +186,15 @@ def _sync_mailbox(c: _Ctx, mb: str, since: datetime, limit: int, extra: list[str
 
 
 def index_mail_source(db: Session, src: DataSource, graph: GraphClient, max_bytes: int, limit: int,
-                      embedder=None, batch: int = 16) -> IndexingJob:
-    job = IndexingJob(tenant_id=src.tenant_id, data_source_id=src.id, status="running", started_at=now())
-    db.add(job); db.commit()
+                      embedder=None, batch: int = 16, job: IndexingJob | None = None, progress=None) -> IndexingJob:
+    """Microsoft 365 (Graph) ou Exchange sur site (EWS) : même client, mêmes règles."""
+    from app.services.documents.indexer import start_job
+    job = start_job(db, src, job)
     stats = {"scanned": 0, "indexed": 0, "unchanged": 0, "errors": 0, "deleted": 0, "attachments": 0, "mailbox_errors": 0}
     since = now() - timedelta(days=int(src.config.get("days", 90)))
     extra, problems = list(src.config.get("extra_acl") or []), []
     c = _Ctx(db, src, graph, max_bytes, stats)
+    c.progress = progress
     try:
         graph.token()  # échoue tout de suite si les identifiants Azure sont invalides
         for mb in src.config["mailboxes"]:

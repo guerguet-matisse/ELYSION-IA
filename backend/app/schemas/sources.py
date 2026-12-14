@@ -26,6 +26,8 @@ class JobOut(BaseModel):
     error: str | None
     started_at: datetime | None
     finished_at: datetime | None
+    trigger: str | None = "manual"
+    created_at: datetime | None = None
 
 
 class DocumentOut(BaseModel):

@@ -41,7 +41,8 @@ def _last_admin(db, target: User) -> bool:
 def _out(u: User) -> UserAdminOut:
     return UserAdminOut(id=u.id, email=u.email, full_name=u.full_name, is_active=u.is_active,
                         roles=sorted(r.name for r in u.roles), auth="ldap" if u.external_id else ("sso" if u.sso_subject and not u.password_hash else "local"),
-                        locked=bool(u.locked_until and aware(u.locked_until) > now()), created_at=u.created_at)
+                        locked=bool(u.locked_until and aware(u.locked_until) > now()), created_at=u.created_at,
+                        mfa=bool(u.mfa_enabled_at))
 
 
 def _pw(pw: str, s: Settings):
@@ -124,6 +125,17 @@ def reset_password(uid: str, b: PasswordReset, req: Request, db: Session = Depen
     t.password_hash, t.failed_logins, t.locked_until = hash_password(b.password), 0, None
     revoke_user_sessions(db, t.id)
     audit.log(db, a.tenant_id, a.id, "user.reset_password", t.email, client_ip(req, s.trust_proxy))
+    db.commit()
+
+
+@router.post("/users/{uid}/mfa-reset", status_code=204)
+def reset_mfa(uid: str, req: Request, db: Session = Depends(get_db), a: User = Depends(manage),
+              s: Settings = Depends(get_settings)):
+    """Téléphone perdu : l'administrateur efface la double authentification ; l'utilisateur la reconfigure."""
+    t = _user(db, a, uid)
+    t.mfa_secret, t.mfa_enabled_at, t.mfa_last_step, t.mfa_recovery = None, None, None, []
+    revoke_user_sessions(db, t.id)
+    audit.log(db, a.tenant_id, a.id, "user.mfa_reset", t.email, client_ip(req, s.trust_proxy))
     db.commit()
 
 

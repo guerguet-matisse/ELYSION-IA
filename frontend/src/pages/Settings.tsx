@@ -4,6 +4,7 @@ import { api } from '../services/api'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../hooks/useTheme'
 import { DevicesCard } from '../components/DevicesCard'
+import { MfaCard } from '../components/Mfa'
 
 function PasswordCard() {
   const [cur, setCur] = useState(''); const [nw, setNw] = useState('')
@@ -39,6 +40,7 @@ export function Settings() {
         <Button variant="ghost" className="mt-3" onClick={logout}>Se déconnecter</Button>
       </Card>
       <PasswordCard />
+      <MfaCard />
       <Card>
         <h2 className="mb-2 font-medium">Apparence</h2>
         <Button variant="ghost" onClick={toggle}>{theme === 'dark' ? '☀️ Passer en mode clair' : '🌙 Passer en mode sombre'}</Button>

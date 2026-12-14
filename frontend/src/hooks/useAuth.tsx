@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, getToken, refreshSession, setToken, setUnauthorizedHandler } from '../services/api'
-import type { User } from '../types'
+import type { LoginResult, User } from '../types'
 
 interface AuthState {
   user: User | null
   loading: boolean
-  login: (tenant: string, email: string, password: string) => Promise<void>
+  login: (tenant: string, email: string, password: string) => Promise<LoginResult>
+  finish: (access_token: string) => Promise<void>
   logout: () => void
   can: (perm: string) => boolean
 }
@@ -25,14 +26,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })()
   }, [])
 
-  const login = useCallback(async (tenant: string, email: string, password: string) => {
-    const { access_token } = await api.login(tenant, email, password)
+  const finish = useCallback(async (access_token: string) => {
     setToken(access_token)
     setUser(await api.me())
   }, [])
+  /** Renvoie le résultat : si un second facteur est demandé, la page de connexion affiche l'étape « code ». */
+  const login = useCallback(async (tenant: string, email: string, password: string) => {
+    const r = await api.login(tenant, email, password)
+    if (r.access_token) await finish(r.access_token)
+    return r
+  }, [finish])
   const logout = useCallback(() => { setUser(null); void api.logout() }, [])
   const can = useCallback((p: string) => !!user && (user.permissions.includes('admin:*') || user.permissions.includes(p)), [user])
-  const value = useMemo(() => ({ user, loading, login, logout, can }), [user, loading, login, logout, can])
+  const value = useMemo(() => ({ user, loading, login, finish, logout, can }), [user, loading, login, finish, logout, can])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

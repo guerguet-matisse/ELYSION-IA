@@ -137,3 +137,20 @@ openssl x509 -in certs/server.crt -noout -fingerprint -sha256 | tr -d ':'   # Li
 Plus simple : installez le certificat (ou celui de votre autorité interne) dans le magasin de confiance des postes.
 
 **Administration** : la carte « PC associés » liste les appareils (propriétaire, en ligne) et permet de les retirer ; elle ne montre jamais de contenu ni de recherche. Un compte désactivé coupe immédiatement ses PC.
+
+## Version 1.6 — partages réseau, Exchange sur site, double authentification
+Mise à jour d'une installation existante :
+```powershell
+python infrastructure/scripts/backup.py
+docker compose up -d --build                    # migration 0006 (colonnes seulement) + nouvelles dépendances
+docker compose exec backend python -m app.cli health
+```
+Sans Docker (venv) : `pip install -r requirements.txt` puis `alembic upgrade head` dans `backend/`.
+
+**Partage réseau (SMB)** — Administration › « Ajouter un partage réseau » : serveur (`srv-fichiers`), partage (`Commun`), sous-dossier facultatif, compte de service **en lecture seule** (domaine + compte), puis « Tester la connexion ». Choisissez qui peut interroger ces fichiers (les droits NTFS ne sont pas recopiés : une source par zone de droits). Le serveur ELYSION doit joindre le port 445 du serveur de fichiers.
+
+**Exchange sur site** — Administration › « Ajouter des boîtes Exchange sur site » : adresse EWS (`https://mail.entreprise.local/EWS/Exchange.asmx`), compte de service, NTLM. Donnez au compte un accès en lecture aux boîtes (délégation) ou le rôle *ApplicationImpersonation* (emprunt d'identité). Certificat interne : montez votre autorité dans le conteneur et définissez `REQUESTS_CA_BUNDLE`.
+
+**Gros volumes** — l'indexation tourne en arrière-plan : progression dans « Dernières indexations », bouton « Annuler », reprise automatique après redémarrage. Réindexation automatique par source (toutes les heures, 6 h, chaque jour, chaque semaine).
+
+**Double authentification** — chacun l'active dans Paramètres (QR code à scanner avec Microsoft/Google Authenticator, codes de secours à conserver). Pour l'imposer à toute l'entreprise : `ELYSION_MFA_REQUIRED=true` dans `.env` puis `docker compose up -d` (chacun la configure à sa prochaine connexion). Téléphone perdu : Sécurité › utilisateur › « Réinit. 2FA ».

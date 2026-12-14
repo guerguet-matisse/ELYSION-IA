@@ -54,12 +54,13 @@ function UsersTab() {
                   </td>
                   <td className="px-4 py-2"><div className="flex flex-wrap gap-1">
                     <Badge tone={u.is_active ? 'ok' : 'err'}>{u.is_active ? 'actif' : 'désactivé'}</Badge>
-                    {u.locked && <Badge tone="warn">verrouillé</Badge>}{u.auth === 'ldap' && <Badge>annuaire</Badge>}{u.auth === 'sso' && <Badge>Microsoft</Badge>}</div></td>
+                    {u.locked && <Badge tone="warn">verrouillé</Badge>}{u.auth === 'ldap' && <Badge>annuaire</Badge>}{u.auth === 'sso' && <Badge>Microsoft</Badge>}{u.mfa && <Badge tone="ok">2FA</Badge>}</div></td>
                   <td className="px-4 py-2 text-right">
                     <div className="flex flex-wrap justify-end gap-1">
                       {u.auth === 'local' && <Button variant="ghost" onClick={() => setEdit({ id: u.id, roles: u.roles })}>Rôles</Button>}
                       {u.locked && <Button variant="ghost" onClick={() => run(() => api.patchUser(u.id, { unlock: true }))}>Déverrouiller</Button>}
                       {u.auth === 'local' && <Button variant="ghost" onClick={() => setReset({ id: u.id, password: '' })}>Mot de passe</Button>}
+                      {u.mfa && <Button variant="ghost" title="Téléphone perdu : l’utilisateur devra reconfigurer la double authentification" onClick={() => run(() => api.resetMfa(u.id))}>Réinit. 2FA</Button>}
                       <Button variant={u.is_active ? 'danger' : 'ghost'} onClick={() => run(() => api.patchUser(u.id, { is_active: !u.is_active }))}>{u.is_active ? 'Désactiver' : 'Réactiver'}</Button>
                     </div>
                     {reset?.id === u.id && (

@@ -43,10 +43,10 @@ def row_text(t: dict, row: dict) -> str:
 
 
 def index_sql_source(db: Session, src: DataSource, engine, max_rows: int, embedder: Embedder | None = None,
-                     batch: int = 16) -> IndexingJob:
+                     batch: int = 16, job: IndexingJob | None = None, progress=None) -> IndexingJob:
+    from app.services.documents.indexer import start_job
     now = lambda: datetime.now(timezone.utc)
-    job = IndexingJob(tenant_id=src.tenant_id, data_source_id=src.id, status="running", started_at=now())
-    db.add(job); db.commit()
+    job = start_job(db, src, job)
     stats = {"scanned": 0, "indexed": 0, "unchanged": 0, "errors": 0, "deleted": 0, "truncated_tables": 0}
     existing = {d.source_uid: d for d in db.scalars(select(Document).where(Document.data_source_id == src.id))}
     seen: set[str] = set()
@@ -61,6 +61,8 @@ def index_sql_source(db: Session, src: DataSource, engine, max_rows: int, embedd
                         stats["truncated_tables"] += 1
                         break
                     stats["scanned"] += 1
+                    if progress:
+                        progress(stats)
                     uid = f"{t['alias']}:{fmt(row[t['key']])}"[:500]
                     seen.add(uid)
                     body = row_text(t, row)

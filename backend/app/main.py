@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1 import admin, auth, sso, sqlsources, devices, dashboard, chat, documents, emails, health, search, sources, users
@@ -6,7 +7,18 @@ from app.core.config import get_settings
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(title="ELYSION", version="1.5.0", docs_url="/docs" if s.env != "prod" else None, redoc_url=None)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        if s.index_background:  # un seul processus serveur : le fil d'indexation vit avec l'application
+            from app.services.jobs import runner
+            runner.start(s)
+            yield
+            runner.stop()
+        else:
+            yield
+
+    app = FastAPI(title="ELYSION", version="1.6.0", lifespan=lifespan, docs_url="/docs" if s.env != "prod" else None, redoc_url=None)
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                        allow_headers=["Authorization", "Content-Type", "X-Requested-With"])
     @app.middleware("http")

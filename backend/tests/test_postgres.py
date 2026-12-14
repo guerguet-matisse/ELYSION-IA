@@ -91,7 +91,7 @@ def test_migrations_on_fresh_postgres(monkeypatch):
     url = fresh_db("elysion_mig_test")
     cfg = migrate(url, monkeypatch)
     rep = {n: (l, m) for n, l, m in run_checks(Settings(secret_key=GOOD, database_url=url, ollama_url="http://127.0.0.1:9"))}
-    assert rep["base"][0] == "OK" and rep["pgvector"][0] == "OK" and rep["recherche FR"][0] == "OK" and rep["migrations"] == ("OK", "version 0005")
+    assert rep["base"][0] == "OK" and rep["pgvector"][0] == "OK" and rep["recherche FR"][0] == "OK" and rep["migrations"] == ("OK", "version 0006")
     eng = create_engine(url)
     with eng.connect() as c:
         q = lambda s: c.execute(text(s)).scalar()
@@ -140,7 +140,7 @@ def test_backup_and_restore_roundtrip_with_real_pg_tools(tmp_path, monkeypatch):
     with dst.connect() as c:
         q = lambda s: c.execute(text(s)).scalar()
         assert q("select name from tenants") == "Acme" and q("select secret_ref from data_sources") == "chiffre-opaque"
-        assert q("select version_num from alembic_version") == "0005" and q("select elysion_unaccent('Procédure')") == "Procedure"
+        assert q("select version_num from alembic_version") == "0006" and q("select elysion_unaccent('Procédure')") == "Procedure"
         assert q("select count(*) from pg_indexes where indexname in ('ix_chunks_emb','ix_chunks_fts_unaccent')") == 2
     dst.dispose(); drop_db("elysion_bk_src"); drop_db("elysion_bk_dst")
 
